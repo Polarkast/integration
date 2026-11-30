@@ -13,6 +13,7 @@
 - [conformance.md](conformance.md): the conformance CLI; run it until it passes.
 - [launch.md](launch.md): calling `POST /v1/launch`.
 - [catalog.md](catalog.md): calling `GET /v1/games`: the game catalog for your operator, with RTP per mode, stakes and play amounts.
+- [assets.md](assets.md): calling `GET /v1/games/{game_id}/assets`: a game's words, colours, logos, key art, characters and film clips for your game pages.
 - [rounds.md](rounds.md): calling `POST /v1/round`: a round's transactions with their status, and a short-lived round page.
 - [freebets.md](freebets.md): free rounds: create a reward, what the player and your wallet see (a win with `reward_id`, no bet), cancel, expiry.
 - [sandbox.md](sandbox.md): the hosted sandbox: credentials and wallet registration, expose your wallet, launch, play a forced win and loss, then 4 Star Dragons.

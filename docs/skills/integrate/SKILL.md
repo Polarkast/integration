@@ -22,6 +22,7 @@ Rules: money is integers in minor units; secrets come from configuration, never 
 7. Make the wallet reachable over public HTTPS (locally `cloudflared tunnel --url http://localhost:<port>`; the URL changes every run, so a human must save the new one under Integration in the client area), launch against the sandbox with a different test player than conformance used, and play one round per `sandbox.md`. The wallet balance must change by exactly -bet + payout.
 8. Launch `four-star-dragons` and play a base and a bought round per `sandbox.md` step 6 (`four-star-dragons.md`). The wallet balance must change by exactly -cost + payout each time; two base rounds at one play amount carry the pots. `stub` stays the forced-outcome test game.
 9. Force one rollback per `sandbox.md` step 5 (`force_rollback`): your wallet settles a signed rollback and its balance does not change.
+10. Afterwards, where the casino shows games: import the catalog (`catalog.md`) and, for each game page, tile or promotion, the game's assets package (`assets.md`): its words, colours, logos, key art, characters and clips, each image with its `alt` text.
 
 ## Check
 The `conformance` command exits 0 with every check PASS and none SKIP, and sandbox rounds of `stub` and `four-star-dragons` (`sandbox.md`) settled against your wallet. If it cannot run for lack of credentials or the binary, stop and ask a human.

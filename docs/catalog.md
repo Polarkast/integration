@@ -18,6 +18,7 @@ Sync it when you set up and then about once a day. The list changes when a game 
 - RTP variants: a variant of a game is a game of its own, with its own `game_id` and `rtp`. Enable the one you want.
 - `end_date`: the game is being retired. It stays listed and playable through that day (UTC); after it, it is no longer listed and launches and new rounds are `NOT_AVAILABLE` (rounds already open still settle). Stop offering it to players before then.
 - `blocked_countries`: launches with one of these as `country` get `NOT_AVAILABLE`.
+- `thumbnails` is enough for a lobby tile; for a game page, banners and clips take the game's assets package ([assets.md](assets.md)).
 
 ## Check
 With placeholders for your values, the signature of the empty body goes in the header and the response lists your games:

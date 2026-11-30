@@ -34,6 +34,11 @@ Check: it returns a `game_url`. Then play one round against the hosted sandbox: 
 Call the signed `GET /v1/games` to import Polarkast's games, their RTP and your stakes, and sync it daily. See [catalog.md](catalog.md).
 Check: the response lists `stub` with `rtp` 9600.
 
+## Afterwards: build game pages from each game's assets
+
+Call the signed `GET /v1/games/{game_id}/assets` for a game's words, colours, logos, key art, characters and film clips, and build its page, tile and promotions from them. See [assets.md](assets.md).
+Check: the response for `four-star-dragons` has a `logo` whose `url` opens.
+
 ## Afterwards: look a round up
 
 Call the signed `POST /v1/round` to get a round's transactions with their status and a link to a round page. See [rounds.md](rounds.md).
