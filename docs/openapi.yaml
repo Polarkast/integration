@@ -19,7 +19,7 @@ info:
       is written down and so a round can be played without the client, for example in the sandbox.
 
     ## Games
-    Every `game_id` belongs to one of five families.
+    Every `game_id` belongs to one of six families.
     - Weighted (`stub`, the sandbox's test game): a bet, then one outcome from the game's table.
     - Hold-and-win (`four-star-dragons`) and pay-anywhere (`nova-forge`): the player picks a play amount (`bet`) from
       the session's `bets` and a round `mode`. A `base` round costs the play amount. A `buy` round starts the game's
@@ -31,6 +31,12 @@ info:
       for the currency apply to it, not to the play amount. The round's win is a whole number of hundredths of the
       play amount (`script.win`), never above the game's `cap`; the wallet win's `amount` is
       `floor(bet * script.win / 100)`.
+    - Starbind (`starbinder`): the player picks a play amount (`bet`) from the session's `bets` and a round `mode`:
+      `base`, `starfall`, `bonus`, `bright` or `totality`. A `base` round costs the play amount; any other mode costs
+      `bet * costs[mode] / 100`, with `costs` in the display model, and is offered only at play amounts where that is a
+      whole number of minor units, so that its return is the game's at every play amount; a mode at any other play
+      amount is `INVALID_REQUEST`. The wallet bet, the stake limits, the win in hundredths of the play amount, `cap`
+      and the payout work as for hold-and-win and pay-anywhere.
 
     - Canals (`rivermeet`): the same play amount and `base` round, with five more modes instead of `buy`. `ante` is a
       base round with a better chance of the feature, costing `bet * costs.ante / 100`; `bonus`, `torrent`,
@@ -89,6 +95,17 @@ info:
       scatters pay and, at least `triggerAt` of them, start free spins, in which every winning spin's multipliers add
       to one feature multiplier that only grows; a feature plays at most `maxFreeSpins` free spins.
 
+      Starbind: nothing carries from round to round. A 6 by 5 board wins on `lines`: 3 to 6 of a kind from the first
+      reel, left to right, each line winning only its best-paying symbol. Stars are wild; when two or more stand, every
+      cell whose centre lies inside or on the convex hull of the star cells is wild too, and a run made only of wilds
+      wins as the highest symbol. `starfall` is a base round with at least `starfallStars` stars. At least `triggerAt`
+      Eclipse symbols on a base spin win `eclipsePays` and start the Eclipse, the free spins `freeSpins` gives for
+      their count; `bonus`, `bright` and `totality` start it at once with `boughtSpins` (`bright` with fewer stars,
+      each worth 5 or more; `totality` with one corner already lit). In the Eclipse stars carry `values` and stay, so
+      the wild area only grows; line wins use `freePays`, and a win that counts a wild cell is multiplied by the Sky
+      multiplier, the stars' values added together. Stars in all four corners are the Whole Sky: the round wins `cap`
+      at once. A feature plays at most `maxFreeSpins` free spins.
+
       Hold-and-win: each player has four pots that carry from round to round. Polarkast keeps them per operator, player, game,
       currency and play amount, and they never expire. A base round reads and changes the pots of its play amount; a
       bought round neither reads nor changes any pots; a bet that fails or is rolled back leaves them as they were.
@@ -106,7 +123,7 @@ info:
     precision, the games, the number of rounds, the bet of each round and an expiry. The operator chooses the
     `reward_id`; it is unique per operator, and creating the same reward again is safe (see Idempotency).
     - The bet must be a valid stake for every game of the reward, in `GET /v1/games` terms: within the currency's
-      `min` and `max` and, for a hold-and-win, pay-anywhere, canals or offers game, one of its `bets`. The stake limits are checked
+      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers or starbind game, one of its `bets`. The stake limits are checked
       when the reward is created; a later change to them does not affect a reward that exists.
     - The player plays the rounds in any of the reward's games, in a session of that player, currency and precision,
       until `expires_at`. `/game/open` lists the session's usable rewards and the game client plays one free round by
@@ -150,6 +167,11 @@ info:
       `maxFreeSpins` a feature), so a client accepts any size. Over 1,000,000 rounds of each mode, script included: a
       base or ante round 0.5 KiB (99% under 1.1 KiB, the largest seen about 17 KiB), a bought round 6 KiB (99% under
       10 KiB, the largest seen about 20 KiB); none reached 32 KiB.
+    - A starbind `/game/round` response has no fixed bound short of the game's own (`maxFreeSpins` a feature), so a
+      client accepts any size. Over 200,000 rounds of each mode, script included: a base or starfall round 0.4 to
+      0.5 KiB (99% under 0.9 KiB, the largest seen about 20 KiB), a `bonus` round 5.6 KiB (99% under 15 KiB, the
+      largest seen about 24 KiB), a `bright` round 3.7 KiB (99% under 10 KiB), a `totality` round 7.7 KiB (99% under
+      18 KiB, the largest seen about 28 KiB).
     - Fun mode: the rate limits above.
 
     ## Transport
@@ -399,6 +421,10 @@ paths:
         bubbles, the cap reached) and how to replay it: the draws, in the order they were used, reproduce the round on
         the game and engine versions the page names; on a provably fair round, the revealed server seed, the client seed
         and the nonce reproduce the draws. Fun rounds are not recorded and are never found.
+        A starbind round has `starbind` instead: its mode, play amount, the amount debited and the win split between
+        the base spin and the Eclipse. Its page shows the same, the round's key moments (the Eclipse started or bought,
+        spins added, the Whole Sky, the cap reached) and how to replay it, as for a pay-anywhere round. Fun rounds are
+        not recorded and are never found.
         A free round (see Free rounds) has `reward_id`, no bet transaction, only its win, and a `cost` of 0.
       parameters:
         - name: X-Operator-Id
@@ -489,6 +515,20 @@ paths:
                       bet: 100
                       cost: 100
                       win_x100: { trade: 900, mania: 4010 }
+                starbind:
+                  value:
+                    round_id: 3c9e5a17-8b2d-4f60-a4e1-7d0b6c2f9e83
+                    game_id: starbinder
+                    round_url: 'https://play.polarkast.example/rounds/rt_6e1b9d3c0a7f4e2b8d5c1f0a9e3b7c46'
+                    expires_at: '2026-01-15T10:15:00.000Z'
+                    transactions:
+                      - { transaction_id: 4f0a8c2e-6b1d-4e93-8a57-2c9d0e1f3b68, kind: bet, amount: 10000, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: 7d3b1e95-0c4a-4f28-b6e1-9a5c2d8f0e17, kind: win, amount: 12650, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
+                    starbind:
+                      mode: bonus
+                      bet: 100
+                      cost: 10000
+                      win_x100: { base: 0, free: 12650 }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -691,13 +731,13 @@ paths:
         has its play-money balance instead). The optional `device` is recorded on the session; operators never send
         it, the game client does. The response carries the launch's `lobby_url` (the target of the game's home button)
         and the currency's `currency_symbol` when Polarkast has configured one.
-        For a hold-and-win, pay-anywhere, canals or offers game it also carries what the client needs to draw the game without its
+        For a hold-and-win, pay-anywhere, canals, offers or starbind game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits; a hold-and-win game also
         carries the pots at the opening play amount (`pots`, warm-started if the player has never used it, see Games).
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
-        ante round or a canals or offers round in any mode but `base` (and an offers `rare` round) only where its cost
-        is a whole number of minor units (see Games).
+        ante round, a canals, offers or starbind round in any mode but `base` (and an offers `rare` round) only where
+        its cost is a whole number of minor units (see Games).
         A money session also carries `rewards`: the player's rewards this session can play now (see Free rounds).
       security: []
       requestBody:
@@ -854,6 +894,42 @@ paths:
                     server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
                     client_seed: polarkast
                     next_nonce: 0
+                starbind:
+                  value:
+                    game_session_id: 9a4c1e72-5d3b-4f80-b2e6-1c7d0f9a3e58
+                    player_id: player-42
+                    game_id: starbinder
+                    currency: EUR
+                    precision: 2
+                    balance: 100000
+                    currency_symbol: '€'
+                    game:
+                      kind: 'starbind'
+                      id: 'starbinder'
+                      version: 1
+                      name: 'Starbinder'
+                      symbols: [{"id": 0, "key": "mercury", "name": "Mercury"}, {"id": 1, "key": "venus", "name": "Venus"}, {"id": 2, "key": "mars", "name": "Mars"}, {"id": 3, "key": "jupiter", "name": "Jupiter"}, {"id": 4, "key": "saturn", "name": "Saturn"}, {"id": 5, "key": "hourglass", "name": "Hourglass"}, {"id": 6, "key": "spyglass", "name": "Spyglass"}, {"id": 7, "key": "sextant", "name": "Sextant"}, {"id": 8, "key": "armillary", "name": "Armillary sphere"}, {"id": 9, "key": "eclipse", "name": "Eclipse"}, {"id": 10, "key": "star", "name": "Star"}]
+                      lines: [[0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1], [2, 2, 2, 2, 2, 2], [3, 3, 3, 3, 3, 3], [4, 4, 4, 4, 4, 4], [0, 1, 2, 2, 1, 0], [4, 3, 2, 2, 3, 4], [1, 2, 3, 3, 2, 1], [3, 2, 1, 1, 2, 3], [0, 1, 0, 1, 0, 1], [4, 3, 4, 3, 4, 3], [1, 0, 1, 0, 1, 0], [3, 4, 3, 4, 3, 4], [2, 1, 2, 1, 2, 1], [2, 3, 2, 3, 2, 3], [0, 0, 1, 1, 2, 2], [4, 4, 3, 3, 2, 2], [2, 2, 1, 1, 0, 0], [2, 2, 3, 3, 4, 4], [1, 1, 2, 2, 3, 3]]
+                      pays: [[60, 120, 300, 600], [60, 120, 300, 600], [60, 180, 360, 720], [60, 180, 360, 900], [60, 180, 480, 1200], [120, 300, 720, 1800], [120, 360, 900, 2400], [180, 480, 1200, 3000], [300, 900, 2400, 6000]]
+                      freePays: [[10, 10, 30, 60], [10, 10, 30, 60], [10, 20, 40, 80], [10, 20, 40, 100], [10, 20, 50, 120], [20, 30, 80, 200], [20, 40, 100, 240], [30, 50, 120, 300], [40, 80, 200, 500]]
+                      eclipsePays: [0, 0, 0, 200, 500, 2000]
+                      triggerAt: 3
+                      freeSpins: [10, 12, 15]
+                      retriggerAt: 3
+                      retriggerSpins: 5
+                      boughtSpins: 10
+                      starfallStars: 2
+                      cap: 2500000
+                      costs: {"starfall": 331, "bonus": 10000, "bright": 10000, "totality": 28470}
+                      values: [1, 2, 3, 5, 10, 25, 50]
+                      maxFreeSpins: 300
+                    bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
+                    bet: 100
+                    stake_limits: { min: 10, max: 1000000 }
+                    rewards: []
+                    server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
+                    client_seed: polarkast
+                    next_nonce: 0
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/InvalidSession' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -937,7 +1013,15 @@ paths:
         and the stake limits apply to it. Nothing is kept between rounds. The response carries the round's `script`:
         the trade (none for a bought round), the golden seal's bid, the Mania if it was reached, and the win split
         (`tradeWin`, `maniaWin`). `force_outcome` is not available (`INVALID_REQUEST`).
-        `ante` in any other game, and `buy` in a weighted game, is `INVALID_REQUEST`.
+        Starbind games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is
+        `base` (the default), `starfall`, `bonus`, `bright` or `totality`, each only at play amounts where its cost is
+        a whole number of minor units (otherwise `INVALID_REQUEST`); the wallet bet is the round's `cost` (see Games),
+        and the stake limits apply to it. Nothing is kept between rounds. The response carries the round's `script`:
+        the base spin (none for a bought round), the stars a bought round starts with, and any free spins, each board
+        with its stars, hull, wild cells, Sky multiplier and line wins, and the win split (`baseWin`, `freeWin`).
+        `force_outcome` is not available (`INVALID_REQUEST`).
+        `ante` in any other game, `buy` in a weighted or starbind game, and `starfall`, `bright` or `totality` outside
+        starbind games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
         rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -960,6 +1044,7 @@ paths:
               ante: { value: { game_session_id: 6d2b9f41-0e7a-4c35-b8d1-3a9e5c7f0b24, request_id: r3, bet: 100, mode: ante } }
               canals_bonus: { value: { game_session_id: 7e3c0a52-1f68-4b94-8d27-c5a9e1b0f436, request_id: r5, bet: 100, mode: bonus } }
               offers_grand: { value: { game_session_id: b4d8f2a6-5e1c-4a39-9c70-d3e6a8b1f592, request_id: r6, bet: 100, mode: grand } }
+              eclipse: { value: { game_session_id: 9a4c1e72-5d3b-4f80-b2e6-1c7d0f9a3e58, request_id: r9, bet: 100, mode: bonus } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -1017,6 +1102,16 @@ paths:
                     payout: 4910
                     balance: 104810
                     script: {mode: 'base', trade: {offers: [{bid: 110, signed: true}, {bid: 260, signed: true}, {bid: 900, signed: true}, {bid: 2100, signed: false}], crash: 1500, win: 900}, seal: 1200, mania: {opening: 1200, bubbles: [{start: 1200, offers: [{bid: 1330, signed: true}, {bid: 1900, signed: false}], crash: 1600, best: 1330, win: 1330}, {start: 1330, offers: [{bid: 1470, signed: false}, {bid: 2100, signed: false}], crash: 1400, best: 0, win: 0}, {start: 1330, offers: [{bid: 1480, signed: true}, {bid: 2800, signed: false}], crash: 1900, best: 1480, win: 1480}], win: 4010}, win: 4910, tradeWin: 900, maniaWin: 4010, triggered: true, capped: false}
+                starbind:
+                  summary: A base round in which three stars bind five cells; two lines of four Jupiters win through them, 3.6x
+                  value:
+                    round_id: 6b0e2c94-7a1d-4f35-9c8e-3d5a1f7b0e62
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 360
+                    balance: 100260
+                    script: {"mode": "base", "base": {"grid": [7, 3, 3, 0, 1, 3, 1, 10, 4, 6, 2, 2, 0, 4, 2, 3, 4, 5, 0, 10, 1, 4, 1, 10, 2, 3, 3, 0, 5, 7], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "hull": [7, 23, 19], "wild": [7, 13, 18, 19, 23], "sky": 1, "wins": [{"line": 7, "symbol": 3, "length": 4, "cells": [1, 7, 13, 18], "win": 180, "multiplied": false}, {"line": 18, "symbol": 3, "length": 4, "cells": [2, 7, 13, 18], "win": 180, "multiplied": false}], "eclipses": 0, "wholeSky": false, "toppedUp": [], "eclipsePay": 0, "win": 360}, "start": [], "free": [], "win": 360, "baseWin": 360, "freeWin": 0, "triggered": false, "capped": false, "wholeSky": false}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
@@ -1352,6 +1447,7 @@ components:
         pay_anywhere: { $ref: '#/components/schemas/PayAnywhereRound' }
         canals: { $ref: '#/components/schemas/CanalsRound' }
         offers: { $ref: '#/components/schemas/OffersRound' }
+        starbind: { $ref: '#/components/schemas/StarbindRound' }
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Present only for a free round (see Free rounds), which has no bet transaction.
@@ -1406,6 +1502,23 @@ components:
           properties:
             trade: { type: integer, minimum: 0, description: 'The trade; 0 for a bought round.' }
             mania: { type: integer, minimum: 0, description: The Mania. }
+    StarbindRound:
+      type: object
+      description: Starbind rounds only; absent for other games.
+      required: [mode, bet, cost, win_x100]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited, the bet transaction's `amount`; 0 for a free round.
+        win_x100:
+          type: object
+          description: The win split, in hundredths of the play amount. The payout is `floor(bet * (base + free) / 100)`.
+          required: [base, free]
+          properties:
+            base: { type: integer, minimum: 0, description: 'The base spin, its Eclipse pay included; 0 for a bought round.' }
+            free: { type: integer, minimum: 0, description: The Eclipse's free spins. }
     HoldAndWinRound:
       type: object
       description: Hold-and-win rounds only; absent for other games.
@@ -1565,16 +1678,17 @@ components:
             reward's, and the reward is neither cancelled nor expired and has rounds left. Soonest `expires_at` first.
           items: { $ref: '#/components/schemas/OpenReward' }
         game:
-          description: Hold-and-win, pay-anywhere, canals and offers games only. The display model; `kind` tells the families apart.
+          description: Hold-and-win, pay-anywhere, canals, offers and starbind games only. The display model; `kind` tells the families apart.
           oneOf:
             - $ref: '#/components/schemas/HoldAndWinGame'
             - $ref: '#/components/schemas/PayAnywhereGame'
             - $ref: '#/components/schemas/CanalsGame'
             - $ref: '#/components/schemas/OffersGame'
+            - $ref: '#/components/schemas/StarbindGame'
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals and offers games only. The play amounts this session may use, smallest first: the
+            Hold-and-win, pay-anywhere, canals, offers and starbind games only. The play amounts this session may use, smallest first: the
             operator's minimum stake for the currency, then every amount of 1, 2 or 5 times a power of ten minor units
             above it, up to the maximum stake, at most 16 amounts in all.
           minItems: 1
@@ -1582,13 +1696,13 @@ components:
           items: { $ref: '#/components/schemas/PositiveAmount' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: Hold-and-win, pay-anywhere, canals and offers games only. The opening play amount, one of `bets`; the play amount of the player's last base or ante round in this game and currency when it is in `bets`, otherwise the smallest.
+          description: Hold-and-win, pay-anywhere, canals, offers and starbind games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante or starfall round in this game and currency when it is in `bets`, otherwise the smallest.
         pots:
           $ref: '#/components/schemas/Pots'
           description: Hold-and-win only. The pots at the opening play amount.
         stake_limits:
           type: object
-          description: Hold-and-win, pay-anywhere, canals and offers games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`).
+          description: Hold-and-win, pay-anywhere, canals, offers and starbind games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`).
           required: [min, max]
           properties:
             min: { $ref: '#/components/schemas/PositiveAmount' }
@@ -1628,7 +1742,7 @@ components:
           description: The stake of a weighted round; the play amount of a hold-and-win, pay-anywhere, canals or offers round, which debits its `cost`.
         mode:
           $ref: '#/components/schemas/RoundMode'
-          description: Optional, default `base`. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals and offers games; `bonus` for canals and offers games; `torrent`, `canal` and `flood` for canals games only; `rare` and `grand` for offers games only.
+          description: Optional, default `base`. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals and offers games; `bonus` for canals, offers and starbind games; `torrent`, `canal` and `flood` for canals games only; `rare` and `grand` for offers games only; `starfall`, `bright` and `totality` for starbind games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -1640,13 +1754,14 @@ components:
           $ref: '#/components/schemas/Id'
           description: Optional. Plays one free round of this reward, one of `/game/open`'s `rewards` (see Free rounds).
     GameRoundResponse:
-      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals` or `offers`). Their required fields differ, so a response matches only its own."
+      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers` or `starbind`). Their required fields and scripts differ, so a response matches only its own."
       anyOf:
         - $ref: '#/components/schemas/WeightedRoundResponse'
         - $ref: '#/components/schemas/HoldAndWinRoundResponse'
         - $ref: '#/components/schemas/PayAnywhereRoundResponse'
         - $ref: '#/components/schemas/CanalsRoundResponse'
         - $ref: '#/components/schemas/OffersRoundResponse'
+        - $ref: '#/components/schemas/StarbindRoundResponse'
     WeightedRoundResponse:
       type: object
       required: [round_id, outcome_index, payout, balance]
@@ -1728,10 +1843,26 @@ components:
         balance: { $ref: '#/components/schemas/Amount' }
         script: { $ref: '#/components/schemas/OffersScript' }
         reward: { $ref: '#/components/schemas/RoundReward' }
+    StarbindRoundResponse:
+      type: object
+      required: [round_id, mode, bet, cost, payout, balance, script]
+      properties:
+        round_id: { type: string, description: 'For a fun round, an id for the client only: it is never recorded.' }
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited by the wallet bet; 0 for a free round.
+        payout:
+          $ref: '#/components/schemas/Amount'
+          description: The amount credited by the wallet win, `floor(bet * script.win / 100)`.
+        balance: { $ref: '#/components/schemas/Amount' }
+        script: { $ref: '#/components/schemas/StarbindScript' }
+        reward: { $ref: '#/components/schemas/RoundReward' }
     RoundMode:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals and offers games; `bonus` in canals and offers games; `torrent`, `canal` and `flood` in canals games; `rare` and `grand` in offers games (see Games).'
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality]
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals and offers games; `bonus` in canals, offers and starbind games; `torrent`, `canal` and `flood` in canals games; `rare` and `grand` in offers games; `starfall`, `bright` and `totality` in starbind games (see Games).'
     Pots:
       type: array
       description: The four pots' counts, in the order of the display model's `pots`; each from 0 to `potSize`, and a pot at `potSize` is full.
@@ -2088,6 +2219,175 @@ components:
             spinsLeft: { type: integer, minimum: 0, description: Free spins left after this one; 0 on a spin that reached `cap`. }
             total: { type: integer, minimum: 0, description: The free spins' win so far. }
             capped: { type: boolean, description: This spin reached `cap`; the feature ends with it. }
+    StarbindGame:
+      type: object
+      description: |
+        Starbind only. What the client draws and explains, without the engine: names, lines, both win tables and the
+        Eclipse's rules. Amounts (`pays`, `freePays`, `eclipsePays`, `cap`, `costs`) are in hundredths of the play
+        amount. It holds no weights or odds; the game's RTP is on its game sheet.
+      required: [kind, id, version, name, symbols, lines, pays, freePays, eclipsePays, triggerAt, freeSpins, retriggerAt, retriggerSpins, boughtSpins, starfallStars, cap, costs, values, maxFreeSpins]
+      properties:
+        kind: { type: string, const: starbind }
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: The game's version; rounds record it. }
+        name: { type: string }
+        symbols:
+          type: array
+          description: 'By symbol id: 0 to 8 pay (8 the highest), 9 is the Eclipse, 10 the star.'
+          minItems: 11
+          maxItems: 11
+          items:
+            type: object
+            required: [id, key, name]
+            properties:
+              id: { type: integer, minimum: 0, maximum: 10 }
+              key: { type: string }
+              name: { type: string }
+        lines:
+          type: array
+          description: The lines, each the row (0 at the top to 4) it takes on each of the six reels, in the order a line win's `line` indexes.
+          minItems: 1
+          maxItems: 50
+          items: { type: array, minItems: 6, maxItems: 6, items: { type: integer, minimum: 0, maximum: 4 } }
+        pays:
+          type: array
+          description: The base game's win table. Per paying symbol (ids 0 to 8), what one line wins for 3, 4, 5 and 6 of a kind.
+          minItems: 9
+          maxItems: 9
+          items: { type: array, minItems: 4, maxItems: 4, items: { type: integer, minimum: 1 } }
+        freePays:
+          type: array
+          description: The Eclipse's win table, in free spins, before the Sky multiplier. Per paying symbol, for 3, 4, 5 and 6 of a kind.
+          minItems: 9
+          maxItems: 9
+          items: { type: array, minItems: 4, maxItems: 4, items: { type: integer, minimum: 1 } }
+        eclipsePays:
+          type: array
+          description: What a base spin's Eclipse symbols win, by their count (index 0 for none); a count past the end wins the last entry. Free spins win none.
+          minItems: 1
+          maxItems: 31
+          items: { type: integer, minimum: 0 }
+        triggerAt: { type: integer, minimum: 1, description: At least this many Eclipse symbols on a base spin start the Eclipse. }
+        freeSpins:
+          type: array
+          description: The free spins `triggerAt`, `triggerAt + 1`, ... Eclipse symbols start; more than the list covers start the last entry.
+          minItems: 1
+          items: { type: integer, minimum: 1, maximum: 300 }
+        retriggerAt: { type: integer, minimum: 1, description: At least this many Eclipse symbols on a free spin add `retriggerSpins`. }
+        retriggerSpins: { type: integer, minimum: 0, description: Free spins a retrigger adds; a feature never plays more than `maxFreeSpins`. }
+        boughtSpins: { type: integer, minimum: 1, description: 'The free spins `bonus`, `bright` and `totality` play.' }
+        starfallStars: { type: integer, minimum: 1, description: 'The stars a `starfall` spin has at least.' }
+        cap: { type: integer, minimum: 1, description: 'The most one round wins, base spin and free spins together; the Whole Sky wins it at once.' }
+        costs:
+          type: object
+          description: What each mode but `base` costs; a mode is offered only at play amounts where `bet * cost / 100` is a whole number of minor units (see Games).
+          required: [starfall, bonus, bright, totality]
+          properties:
+            starfall: { type: integer, minimum: 1 }
+            bonus: { type: integer, minimum: 1 }
+            bright: { type: integer, minimum: 1 }
+            totality: { type: integer, minimum: 1 }
+        values: { type: array, description: What a star can carry in free spins (`bright` only 5 or more)., items: { type: integer, minimum: 1 } }
+        maxFreeSpins: { type: integer, minimum: 1, description: 'The most free spins one feature plays, retriggers included.' }
+    StarbindScript:
+      type: object
+      description: |
+        One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
+        amount. Cells are `column * 5 + row` on the 6 by 5 board, row 0 at the top. A bought round has no base spin
+        (`base` is `null`) and may start with stars (`start`, `totality` only); a base or starfall round has free spins
+        when its base spin shows at least `triggerAt` Eclipse symbols and is not the Whole Sky.
+      required: [mode, base, start, free, win, baseWin, freeWin, triggered, capped, wholeSky]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        base:
+          oneOf: [{ $ref: '#/components/schemas/StarbindBaseSpin' }, { type: 'null' }]
+        start:
+          type: array
+          description: The stars a bought round starts with, already lit before the first free spin.
+          items:
+            type: object
+            required: [cell, value]
+            properties:
+              cell: { type: integer, minimum: 0, maximum: 29 }
+              value: { type: integer, minimum: 1 }
+        free:
+          type: array
+          description: The free spins, in order; at most `maxFreeSpins`.
+          items: { $ref: '#/components/schemas/StarbindFreeSpin' }
+        win: { type: integer, minimum: 0, description: '`baseWin + freeWin`, at most `cap`.' }
+        baseWin: { type: integer, minimum: 0, description: The base spin's `win`; 0 for a bought round. }
+        freeWin: { type: integer, minimum: 0, description: The free spins' wins added together. }
+        triggered: { type: boolean, description: The Eclipse was played (always true for a bought round). }
+        capped: { type: boolean, description: The round reached `cap`. }
+        wholeSky: { type: boolean, description: Stars stood in all four corners on some board of the round. }
+    StarbindBoard:
+      type: object
+      description: One board as it landed and what it won.
+      required: [grid, values, hull, wild, sky, wins, eclipses, wholeSky]
+      properties:
+        grid:
+          type: array
+          description: The symbol ids as the board landed; stars are 10.
+          minItems: 30
+          maxItems: 30
+          items: { type: integer, minimum: 0, maximum: 10 }
+        values:
+          type: array
+          description: Each cell's star value in free spins; 0 elsewhere (a base-game star carries none).
+          minItems: 30
+          maxItems: 30
+          items: { type: integer, minimum: 0 }
+        hull:
+          type: array
+          description: The hull's vertices, as cells in order round the shape; none without a star, the star's cell for one, the two ends of the line when every star stands on one line.
+          maxItems: 30
+          items: { type: integer, minimum: 0, maximum: 29 }
+        wild:
+          type: array
+          description: The wild cells, ascending; all 30 on the Whole Sky.
+          maxItems: 30
+          items: { type: integer, minimum: 0, maximum: 29 }
+        sky: { type: integer, minimum: 1, description: 'The Sky multiplier: in free spins the stars'' values added together (1 without a star); 1 in the base game.' }
+        wins:
+          type: array
+          description: The line wins, by line; a line wins only its best-paying symbol. Empty on the Whole Sky.
+          items: { $ref: '#/components/schemas/StarbindLineWin' }
+        eclipses: { type: integer, minimum: 0, maximum: 30, description: Eclipse symbols on the board. }
+        wholeSky: { type: boolean, description: Stars stand in all four corners; the round wins `cap` at once. }
+    StarbindLineWin:
+      type: object
+      required: [line, symbol, length, cells, win, multiplied]
+      properties:
+        line: { type: integer, minimum: 0, description: Index into `lines`. }
+        symbol: { type: integer, minimum: 0, maximum: 8, description: 'The paying symbol; a run made only of wilds wins as 8.' }
+        length: { type: integer, minimum: 3, maximum: 6, description: How many of a kind from the first reel. }
+        cells: { type: array, description: 'The cells counted, one per reel from the first.', minItems: 3, maxItems: 6, items: { type: integer, minimum: 0, maximum: 29 } }
+        win: { type: integer, minimum: 1, description: 'The win: `pays` in the base game; in free spins `freePays`, times `sky` when `multiplied`.' }
+        multiplied: { type: boolean, description: A free spin with a wild among the counted cells. }
+    StarbindBaseSpin:
+      description: The base spin of a base or starfall round.
+      allOf:
+        - $ref: '#/components/schemas/StarbindBoard'
+        - type: object
+          required: [toppedUp, eclipsePay, win]
+          properties:
+            toppedUp: { type: array, description: '`starfall`: the cells turned into stars after the board landed, in the order drawn.', items: { type: integer, minimum: 0, maximum: 29 } }
+            eclipsePay: { type: integer, minimum: 0, description: What the Eclipse symbols win (`eclipsePays`); 0 on the Whole Sky. }
+            win: { type: integer, minimum: 0, description: 'The line wins plus `eclipsePay`, at most `cap`; `cap` on the Whole Sky.' }
+    StarbindFreeSpin:
+      description: One free spin of the Eclipse.
+      allOf:
+        - $ref: '#/components/schemas/StarbindBoard'
+        - type: object
+          required: [starsBefore, starsAfter, win, spinsAdded, spinsLeft, total, capped]
+          properties:
+            starsBefore: { type: array, description: The star cells before this spin landed; they stay., items: { type: integer, minimum: 0, maximum: 29 } }
+            starsAfter: { type: array, description: The star cells after it; every cell of `starsBefore` and any new ones., items: { type: integer, minimum: 0, maximum: 29 } }
+            win: { type: integer, minimum: 0, description: 'The line wins (all of what is left under `cap` on the Whole Sky), at most what is left under `cap`.' }
+            spinsAdded: { type: integer, minimum: 0, description: '`retriggerSpins` when the board shows at least `retriggerAt` Eclipse symbols; fewer only where that would take the feature past `maxFreeSpins`.' }
+            spinsLeft: { type: integer, minimum: 0, description: Free spins left after this one; 0 on a spin that reached `cap`. }
+            total: { type: integer, minimum: 0, description: The free spins' win so far. }
+            capped: { type: boolean, description: This spin reached `cap`; the feature ends with it. }
     GamesResponse:
       type: object
       required: [games]
@@ -2168,7 +2468,7 @@ components:
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals and offers games only. The play amounts a session in this currency offers, as
+            Hold-and-win, pay-anywhere, canals, offers and starbind games only. The play amounts a session in this currency offers, as
             `/game/open`'s `bets`. A reward's `bet` for this game must be one of them.
           minItems: 1
           maxItems: 16
