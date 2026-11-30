@@ -11,7 +11,8 @@ info:
 
     Three tags:
     - `studio`: hosted by Polarkast. The operator calls it. `POST /v1/launch`, `POST /v1/round`, `GET /v1/games`
-      (the game catalog), `POST /v1/rewards` and `POST /v1/rewards/cancel` (free rounds).
+      (the game catalog), `GET /v1/games/{game_id}/assets` (a game's assets package), `POST /v1/rewards` and
+      `POST /v1/rewards/cancel` (free rounds).
     - `wallet`: hosted by the operator at a base URL the operator configures with Polarkast. Polarkast calls it.
       Paths below are relative to that base URL (for example `https://wallet.operator.example` plus `/wallet/bet`).
     - `game`: hosted by Polarkast and called by the Polarkast game client, which `game_url` serves on the same
@@ -116,7 +117,8 @@ info:
     `GET /v1/games` lists the games for the calling operator: RTP per mode, the stakes each of its currencies allows,
     whether the game is enabled for it, and the display and retirement details an operator's lobby needs. A game
     that comes in several RTP variants lists each variant as its own `game_id` with its own RTP; enable the one you
-    want.
+    want. `GET /v1/games/{game_id}/assets` is the game's assets package: its words, colours and media (logos, key art,
+    backgrounds, characters, symbols and film clips), for building a game page or promotion around it.
 
     ## Free rounds
     An operator gives a player free rounds by creating a reward with `POST /v1/rewards`: the player, a currency and
@@ -176,7 +178,7 @@ info:
 
     ## Transport
     - HTTPS only. Every request and response body is `application/json` (UTF-8). Every operation is `POST`, except
-      `GET /v1/games`, whose request has no body.
+      `GET /v1/games` and `GET /v1/games/{game_id}/assets`, whose requests have no body.
     - Unknown request fields are ignored. Missing required fields, wrong types or out-of-range values are `INVALID_REQUEST`.
     - A successful call is HTTP 200 with the documented body. Any failure is an error body (see Errors).
 
@@ -215,9 +217,10 @@ info:
     (the secret's UTF-8 bytes, used as-is). Nothing else is signed: not the path, headers or query. The receiver
     computes the HMAC over the raw bytes it received (before any JSON parsing), compares it in constant time, and
     rejects a mismatch with `INVALID_SIGNATURE` before doing anything else. Responses are not signed.
-    Requests to `/v1/launch`, `/v1/round`, `/v1/games`, `/v1/rewards` and `/v1/rewards/cancel` also carry
-    `X-Operator-Id` (issued by Polarkast) so the secret can be found. `GET /v1/games` has no body, so its signature is
-    the HMAC of zero bytes: the same value on every call, until the secret is rotated. It grants only that read.
+    Requests to `/v1/launch`, `/v1/round`, `/v1/games`, `/v1/games/{game_id}/assets`, `/v1/rewards` and
+    `/v1/rewards/cancel` also carry `X-Operator-Id` (issued by Polarkast) so the secret can be found. The two `GET`s
+    have no body, so their signature is the HMAC of zero bytes: the same value on every call, until the secret is
+    rotated. It grants only those reads.
 
     ## Idempotency
     Every money call (`bet`, `win`, `rollback`) is identified by its `transaction_id`, unique per operator across all
@@ -603,6 +606,67 @@ paths:
                         hit_rate: 5000
                         max_win_x100: 1600
         '401': { $ref: '#/components/responses/InvalidSignature' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/InternalError' }
+  /v1/games/{game_id}/assets:
+    get:
+      tags: [studio]
+      operationId: gameAssets
+      summary: A game's assets package
+      description: |
+        Called by the operator to build the experience around a game in its casino: a game page, a lobby tile, a
+        banner or a promotion in the game's own look. Requires `X-Operator-Id` and `X-Signature`, the HMAC of the empty
+        body (see Signing). Moves no money; safe to repeat. Answers for every game Polarkast serves, whether or not it
+        is enabled for this operator, so a page can be ready before the game is switched on; the sandbox's test game
+        (`stub`) has no client and no package, which is `NOT_AVAILABLE`; an unknown `game_id` is `INVALID_REQUEST`.
+        Sync it with the catalog, for example once a day: it changes only when
+        the game's art or words do.
+        Every `url` is absolute and served by Polarkast. A file's name comes from its content, so a URL never changes
+        what it serves: cache it for good, or copy the file to your own storage. A new image is a new URL.
+      parameters:
+        - name: game_id
+          in: path
+          required: true
+          description: A `game_id` from `GET /v1/games`.
+          schema: { $ref: '#/components/schemas/Id' }
+          example: four-star-dragons
+        - name: X-Operator-Id
+          in: header
+          required: true
+          description: Operator identifier issued by Polarkast. Selects the shared secret used to verify `X-Signature`.
+          schema: { type: string }
+          example: op_demo
+      responses:
+        '200':
+          description: The game's assets package.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameAssets' }
+              examples:
+                ok:
+                  value:
+                    game_id: four-star-dragons
+                    name: 4 Star Dragons
+                    tagline: 'Four dragons sleep on their hoards under the mountain. Wake them, and their powers join the Star Hoard.'
+                    description: 'A hold-and-win game on 20 lines, in a vault under a mountain. Star Coins carry prizes, and enough of them start the Star Hoard: the coins stay where they land, every empty cell spins on its own, and each new coin brings the spins back. Ember, Tide, Jade and Nova each sleep on a hoard that their own coins fill. A dragon that wakes joins the next Star Hoard with its power, and the hoards wait where the player left them.'
+                    features:
+                      - { name: 'Four dragons, four powers', text: 'Ember multiplies coins, Tide collects every prize on the board, Jade turns its coin into a named prize, and Nova opens the board from 5 by 3 to 5 by 5.' }
+                    colors: { background: '#05070b', accent: '#ffd257' }
+                    media:
+                      - { role: thumbnail, url: 'https://sandbox.polarkast.tech/g/four-star-dragons/a/6bed99bc3aa6a302.webp', type: image/webp, width: 1080, height: 1440, alt: The 4 Star Dragons logo above four dragons on their hoards in a vault under a mountain }
+                      - { role: logo, url: 'https://sandbox.polarkast.tech/g/four-star-dragons/a/47754a7b1b6d5f9b.webp', type: image/webp, width: 1200, height: 238, alt: 4 Star Dragons }
+                      - { role: character, name: Ember, url: 'https://sandbox.polarkast.tech/g/four-star-dragons/a/2ce61ade76ad8215.webp', type: image/webp, width: 308, height: 420, alt: 'Ember, a red dragon with glowing cracks in its scales, sitting up awake' }
+                      - { role: loop, url: 'https://sandbox.polarkast.tech/g/four-star-dragons/a/ec31f76a352ba477.mp4', type: video/mp4, width: 1274, height: 720, alt: 'The four dragons on their hoards in the vault, in motion' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/InvalidSignature' }
+        '403':
+          description: '`NOT_AVAILABLE`: the game has no assets package (the test game).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                no_package:
+                  value: { error: { code: NOT_AVAILABLE, message: 'stub has no assets package.' } }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/InternalError' }
   /v1/rewards:
@@ -2453,6 +2517,58 @@ components:
           type: array
           description: Optional. Short labels of what the game has, for example `hold_and_win`, `free_spins` or `buy`.
           items: { type: string }
+    GameAssets:
+      type: object
+      description: |
+        A game's assets package: what an operator needs to present the game in the game's own look. Words are plain
+        text in English, without markup.
+      required: [game_id, name, tagline, description, features, colors, media]
+      properties:
+        game_id: { $ref: '#/components/schemas/Id' }
+        name: { type: string, description: 'The game''s name, as `GET /v1/games` gives it.' }
+        tagline: { type: string, description: One sentence for a banner or a lobby tile. }
+        description: { type: string, description: 'One paragraph for a game page: what the game is and how it plays.' }
+        features:
+          type: array
+          description: What the game has, in the order a game page would show it.
+          items:
+            type: object
+            required: [name, text]
+            properties:
+              name: { type: string }
+              text: { type: string, description: One or two sentences. }
+        colors:
+          type: object
+          description: The game's colours, `#rrggbb`, for theming a page around it.
+          required: [background, accent]
+          properties:
+            background: { type: string, pattern: '^#[0-9a-f]{6}$', description: The colour behind the game. }
+            accent: { type: string, pattern: '^#[0-9a-f]{6}$', description: 'Its highlight colour, for buttons and headings.' }
+        media:
+          type: array
+          description: The game's images and film clips, in the game's order. When you need one of a role, take the first whose shape fits.
+          minItems: 1
+          items: { $ref: '#/components/schemas/GameMedia' }
+    GameMedia:
+      type: object
+      required: [role, url, type, width, height, alt]
+      properties:
+        role:
+          type: string
+          description: |
+            What the file is for. `thumbnail`: the lobby tile. `logo`: the game's name as artwork, on a transparent
+            background (wide or stacked; compare `width` and `height`). `key_art`: the game's poster, its world and
+            hero without the board. `background`: the game's world alone, for behind a page. `character`: one of the
+            game's characters, cut out. `symbol`: one of the board's symbols, cut out. `title`: a feature's title as
+            artwork, transparent. `loop`: a film clip that loops seamlessly, for a page's backdrop. `moment`: a film
+            clip of one of the game's big moments, played once. Other roles may be added; skip one you do not know.
+          examples: [thumbnail, logo, key_art, background, character, symbol, title, loop, moment]
+        name: { type: string, description: 'Optional. The name of the character, symbol or feature shown.' }
+        url: { type: string, format: uri, description: 'Absolute, served by Polarkast; it never changes what it serves.' }
+        type: { type: string, description: 'The MIME type, for example `image/webp` or `video/mp4`.' }
+        width: { type: integer, minimum: 1, description: In pixels. }
+        height: { type: integer, minimum: 1, description: In pixels. }
+        alt: { type: string, description: 'The text alternative for an image, or what a clip shows; use it as the `alt` text.' }
     CatalogStake:
       type: object
       required: [currency, precision, min, max]
