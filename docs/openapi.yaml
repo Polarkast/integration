@@ -152,12 +152,10 @@ info:
       multiplier, the stars' values added together. Stars in all four corners are the Whole Sky: the round wins `cap`
       at once. A feature plays at most `maxFreeSpins` free spins.
 
-      Hold-and-win: each player has four pots that carry from round to round. Polarkast keeps them per operator, player, game,
-      currency and play amount, and they never expire. A base round reads and changes the pots of its play amount; a
-      bought round neither reads nor changes any pots; a bet that fails or is rolled back leaves them as they were.
-      The first time a player uses a play amount, its pots get a warm start: unpaid spins from empty pots, drawn once
-      from the operator's RNG, so they stand where a long game typically stands. A warm start is recorded like a round
-      and stored once; on a provably fair operator it uses the next nonce of the player's server seed.
+      Hold-and-win: nothing carries from round to round. Every base round starts from four empty pots; a pot's coins fill
+      it within the round, and a pot full when the hold-and-win feature starts joins it with its power. A bought round
+      starts the feature with its own full pots. Polarkast keeps no pots between rounds. (4 Star Dragons version 1 kept each
+      player's pots between rounds; its rounds show the pots they started from.)
 
     `GET /v1/games` lists the games for the calling operator: RTP per mode, the stakes each of its currencies allows,
     whether the game is enabled for it, and the display and retirement details an operator's lobby needs. A game
@@ -192,8 +190,7 @@ info:
     `session_token` and `player_id` are ignored, and Polarkast makes no wallet call of any kind for the session. The
     launch's `currency` must be enabled for the operator; its precision, stake limits and symbol apply. The balance
     starts at 1000000 minor units of it. Fun rounds use the CSPRNG and are not recorded: they never reach the money
-    log or `/v1/round`. A hold-and-win game's pots last for the session only, and start warm like a player's. A fun session never becomes a
-    money session; launch again without `mode` for real play.
+    log or `/v1/round`. A fun session never becomes a money session; launch again without `mode` for real play.
     A fun session ends 30 minutes after its last request (`/game/open` or a round), and a server restart may end it
     sooner; its `game_session_id` is then `INVALID_SESSION`. Rate limits: at most 600 fun launches a minute per
     operator, and at most 5 rounds a second per fun session. A request over a limit gets `RATE_LIMITED` (HTTP 429)
@@ -452,7 +449,7 @@ paths:
         by a seed rotation. Neither the response nor the page ever contains session tokens, signatures, the operator's
         raw requests or responses, or a server seed that is not yet revealed.
         A hold-and-win round also has `hold_and_win`: its mode, play amount, the amount debited, the win split and
-        the pots before and after. Its page shows the same, the round's key moments (the hold-and-win feature
+        the pots it started from and ended with. Its page shows the same, the round's key moments (the hold-and-win feature
         triggered, a pot filled, the board opened) and how to replay it: the draws, in the order they were used, with
         the pots before, reproduce the round and the pots after on the game and engine versions the page names; on a
         provably fair round, the revealed server seed, the client seed and the nonce reproduce the draws.
@@ -532,8 +529,8 @@ paths:
                       bet: 100
                       cost: 100
                       win_x100: { lines: 150, collect: 0, bonus: 0 }
-                      pots_before: [12, 29, 4, 21]
-                      pots_after: [13, 29, 4, 21]
+                      pots_before: [0, 0, 0, 0]
+                      pots_after: [1, 0, 0, 0]
                 pay_anywhere:
                   value:
                     round_id: 1f6a3d80-9c2e-4b57-a1d4-6e0b8c3f2a95
@@ -658,13 +655,13 @@ paths:
                   value:
                     games:
                       - game_id: four-star-dragons
-                        version: 1
+                        version: 2
                         name: 4 Star Dragons
                         category: slots
-                        rtp: 9399
+                        rtp: 9631
                         modes:
-                          - { mode: base, cost_x100: 100, rtp: 9399 }
-                          - { mode: buy, cost_x100: 5000, rtp: 9399 }
+                          - { mode: base, cost_x100: 100, rtp: 9631 }
+                          - { mode: buy, cost_x100: 4825, rtp: 9629 }
                         enabled: true
                         platforms: [desktop, mobile]
                         stakes:
@@ -673,7 +670,7 @@ paths:
                         blocked_countries: []
                         thumbnails: ['https://polarkast.tech/four-star-dragons-card.webp']
                         release_date: '2026-11-26'
-                        hit_rate: 2723
+                        hit_rate: 2534
                         max_win_x100: 500000
                         features: [hold_and_win, buy]
                       - game_id: stub
@@ -888,8 +885,7 @@ paths:
         no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
         For a hold-and-win, pay-anywhere, canals, offers, starbind or folds game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
-        (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits; a hold-and-win game also
-        carries the pots at the opening play amount (`pots`, warm-started if the player has never used it, see Games).
+        (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits.
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
         ante round, a canals, offers, starbind or folds round in any mode but `base` (and an offers `rare` round) only where
         its cost is a whole number of minor units (see Games).
@@ -936,7 +932,7 @@ paths:
                     game:
                       kind: 'hold_and_win'
                       id: 'four-star-dragons'
-                      version: 1
+                      version: 2
                       name: '4 Star Dragons'
                       symbols: [{ id: 0, key: 'L5', name: 'Ten' }, { id: 1, key: 'L4', name: 'Jack' }, { id: 2, key: 'L3', name: 'Queen' }, { id: 3, key: 'L2', name: 'King' }, { id: 4, key: 'L1', name: 'Ace' }, { id: 5, key: 'H4', name: 'Shield' }, { id: 6, key: 'H3', name: 'Helm' }, { id: 7, key: 'H2', name: 'Chalice' }, { id: 8, key: 'H1', name: 'Crown' }, { id: 9, key: 'WI', name: 'Wild' }, { id: 10, key: 'CO', name: 'Star Coin' }, { id: 11, key: 'DE', name: 'Ember’s coin' }, { id: 12, key: 'DT', name: 'Tide’s coin' }, { id: 13, key: 'DJ', name: 'Jade’s coin' }, { id: 14, key: 'DN', name: 'Nova’s coin' }]
                       pots: [{ key: 'ember', name: 'Ember', power: 'multiply' }, { key: 'tide', name: 'Tide', power: 'collect' }, { key: 'jade', name: 'Jade', power: 'prize' }, { key: 'nova', name: 'Nova', power: 'open' }]
@@ -946,17 +942,16 @@ paths:
                       prizes: [{ key: 'mini', name: 'Mini', amount: 500 }, { key: 'minor', name: 'Minor', amount: 2000 }, { key: 'major', name: 'Major', amount: 10000 }]
                       multipliers: [2, 3, 5]
                       multiplyTargets: 3
-                      potSize: 30
-                      bonusFeed: 4
+                      potSize: 5
+                      bonusFeed: 5
                       triggerAt: 6
                       respins: 3
                       grand: 100000
                       cap: 500000
-                      buyCost: 5000
+                      buyCost: 4825
                       buyStart: 6
                     bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
                     bet: 100
-                    pots: [12, 29, 4, 21]
                     stake_limits: { min: 10, max: 1000000 }
                     rewards: []
                     server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
@@ -974,11 +969,11 @@ paths:
                     game:
                       kind: 'pay_anywhere'
                       id: 'nova-forge'
-                      version: 1
+                      version: 2
                       name: 'Nova Forge'
                       symbols: [{ id: 0, key: 'L5', name: 'Sapphire' }, { id: 1, key: 'L4', name: 'Emerald' }, { id: 2, key: 'L3', name: 'Amethyst' }, { id: 3, key: 'L2', name: 'Amber' }, { id: 4, key: 'L1', name: 'Ruby' }, { id: 5, key: 'H4', name: 'Comet' }, { id: 6, key: 'H3', name: 'Ringed planet' }, { id: 7, key: 'H2', name: 'Star helmet' }, { id: 8, key: 'H1', name: 'Nova star' }, { id: 9, key: 'SC', name: 'Warp gate' }, { id: 10, key: 'MX', name: 'Nova Core' }]
                       tiers: [8, 10, 12]
-                      pays: [[25, 60, 250], [40, 100, 400], [60, 130, 600], [90, 200, 900], [120, 250, 1200], [200, 500, 2000], [300, 800, 2500], [500, 1200, 4000], [1200, 4000, 8000]]
+                      pays: [[30, 60, 250], [40, 100, 400], [60, 130, 600], [90, 200, 900], [120, 250, 1200], [200, 500, 2000], [300, 800, 2500], [500, 1200, 4000], [1200, 4000, 8000]]
                       scatterPays: [0, 0, 0, 0, 300, 500, 10000]
                       triggerAt: 4
                       freeSpins: 15
@@ -1167,36 +1162,6 @@ paths:
         '403': { $ref: '#/components/responses/InvalidSession' }
         '500': { $ref: '#/components/responses/InternalError' }
         '503': { $ref: '#/components/responses/InternalError' }
-  /game/pots:
-    post:
-      tags: [game]
-      operationId: gamePots
-      summary: The pots at a play amount (hold-and-win)
-      description: |
-        Returns the session player's pots at `bet`, a play amount from the session's `bets`. A play amount the player
-        has never used gets its warm start now (see Games), drawn and stored once, so asking again returns the same
-        pots. Moves no money. Unsigned. A `bet` not in `bets`, or a session of a game that is not hold-and-win, is
-        `INVALID_REQUEST`.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/GamePotsRequest' }
-            examples:
-              ok: { value: { game_session_id: 2c7d1e90-6a3b-4f58-8e21-9d0c4b7a5f13, bet: 200 } }
-      responses:
-        '200':
-          description: The pots at this play amount.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/GamePotsResponse' }
-              examples:
-                ok: { value: { bet: 200, pots: [7, 18, 29, 3] } }
-        '400': { $ref: '#/components/responses/InvalidRequest' }
-        '403': { $ref: '#/components/responses/InvalidSession' }
-        '500': { $ref: '#/components/responses/InternalError' }
-        '503': { $ref: '#/components/responses/InternalError' }
   /game/round:
     post:
       tags: [game]
@@ -1221,12 +1186,10 @@ paths:
         The response is the error of a bet that did not complete (`INTERNAL_ERROR`, "rolled back"), as for any
         rolled-back bet. It is `INVALID_REQUEST` for a non-sandbox operator, in a fun session and with `reward_id`.
         Hold-and-win games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode`
-        is `base` (the default) or `buy`; the wallet bet is the round's `cost` (see Games). A base round at a play
-        amount without pots gets their warm start first. The pots change in the same step that records the round, and
-        rounds of one player at one play amount are played one at a time; they never
-        change when the bet fails or is rolled back. The response carries the round's `script`: what the
-        client animates, in full, including the win split (`lineWin`, `collectWin`, `bonusWin`) and the pots after
-        (`potsAfter`). `force_outcome` is not available (`INVALID_REQUEST`).
+        is `base` (the default) or `buy`; the wallet bet is the round's `cost` (see Games). Nothing is kept between
+        rounds: a base round starts from empty pots. The response carries the round's `script`: what the client
+        animates, in full, including the win split (`lineWin`, `collectWin`, `bonusWin`) and the pots at the end of the
+        round (`potsAfter`). `force_outcome` is not available (`INVALID_REQUEST`).
         Pay-anywhere games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is
         `base` (the default), `ante` (only at play amounts that allow it, otherwise `INVALID_REQUEST`) or `buy`; the
         wallet bet is the round's `cost` (see Games), and the stake limits apply to it. Nothing is kept between rounds.
@@ -1845,8 +1808,8 @@ components:
             lines: { type: integer, minimum: 0, description: Line wins. }
             collect: { type: integer, minimum: 0, description: The collect pot's base-game collect. }
             bonus: { type: integer, minimum: 0, description: The hold-and-win feature. }
-        pots_before: { oneOf: [{ $ref: '#/components/schemas/Pots' }, { type: 'null' }], description: '`null` for a bought round.' }
-        pots_after: { oneOf: [{ $ref: '#/components/schemas/Pots' }, { type: 'null' }], description: '`null` for a bought round.' }
+        pots_before: { oneOf: [{ $ref: '#/components/schemas/Pots' }, { type: 'null' }], description: 'The pots the round started from: empty for a base round, except one of 4 Star Dragons version 1, whose pots carried between rounds; `null` for a bought round.' }
+        pots_after: { oneOf: [{ $ref: '#/components/schemas/Pots' }, { type: 'null' }], description: 'The pots at the end of the round; they do not carry to the next one, except in 4 Star Dragons version 1. `null` for a bought round.' }
     AuthenticateRequest:
       type: object
       required: [session_token]
@@ -1947,7 +1910,7 @@ components:
       type: object
       required: [game_session_id, game_id, currency, precision, balance]
       properties:
-        game_session_id: { type: string, description: 'Pass to `/game/pots` and `/game/round`.' }
+        game_session_id: { type: string, description: 'Pass to `/game/round`.' }
         player_id:
           $ref: '#/components/schemas/Id'
           description: Absent for a fun session.
@@ -2007,9 +1970,6 @@ components:
         bet:
           $ref: '#/components/schemas/PositiveAmount'
           description: Hold-and-win, pay-anywhere, canals, offers, starbind and folds games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante or starfall round in this game and currency when it is in `bets`, otherwise the smallest.
-        pots:
-          $ref: '#/components/schemas/Pots'
-          description: Hold-and-win only. The pots at the opening play amount.
         stake_limits:
           type: object
           description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
@@ -2029,18 +1989,6 @@ components:
         rounds_left: { type: integer, minimum: 1, description: Free rounds not yet started. }
         expires_at: { type: string, format: date-time }
         win: { $ref: '#/components/schemas/Amount', description: 'The winnings of the reward''s rounds so far, in minor units.' }
-    GamePotsRequest:
-      type: object
-      required: [game_session_id, bet]
-      properties:
-        game_session_id: { type: string }
-        bet: { $ref: '#/components/schemas/PositiveAmount' }
-    GamePotsResponse:
-      type: object
-      required: [bet, pots]
-      properties:
-        bet: { $ref: '#/components/schemas/PositiveAmount' }
-        pots: { $ref: '#/components/schemas/Pots' }
     GameRoundRequest:
       type: object
       required: [game_session_id, request_id, bet]
@@ -2358,7 +2306,7 @@ components:
         potsBefore: { oneOf: [{ $ref: '#/components/schemas/Pots' }, { type: 'null' }] }
         potsAfter:
           oneOf: [{ $ref: '#/components/schemas/Pots' }, { type: 'null' }]
-          description: The pots stored after this round, at its play amount. Pots that took part in the feature go back to 0.
+          description: The pots at the end of this round; pots that took part in the feature go back to 0. Nothing carries to the next round.
         win: { type: integer, minimum: 0, description: '`lineWin + collectWin + bonusWin`, at most `cap`.' }
         lineWin: { type: integer, minimum: 0 }
         collectWin: { type: integer, minimum: 0 }
