@@ -51,7 +51,7 @@ info:
       the stake limits apply to it, the win is a whole number of hundredths of the play amount (`script.win`) never
       above `cap`, and the wallet win's `amount` is `floor(bet * script.win / 100)`. `buy` in a canals game is
       `INVALID_REQUEST`, as are `torrent`, `canal` and `flood` in any other game and `bonus` in a game that is not a canals,
-      offers, starbind or folds game.
+      offers, starbind, folds or climb game.
 
       Canals: nothing carries from round to round. The board is 7 by 7. Five or more of one paying symbol touching
       side to side are a cluster; it pays by its size, clears, and the symbols above fall and new ones drop in, until
@@ -119,6 +119,36 @@ info:
       All 36 cells showing one glass is One Glass: the round pays `cap` at once and ends. A round never pays more
       than `cap`.
 
+    - Climb (`rosewall`): the same play amount and `base` round, with six more modes instead of `buy`. `ante` is a
+      base round on which the Prince lands more often, costing `bet * costs.ante / 100`; `wall` is a base round on
+      which he always lands, costing `bet * costs.wall / 100`; `bonus`, `storm`, `balcony` and `lastflight` start the
+      feature, the Tower, at once and cost `bet * costs.bonus / 100` and so on. Every mode but `base` is offered only
+      at play amounts where that cost is a whole number of minor units (`bet * costs.<mode>` a multiple of 100; with
+      Rosewall's costs: `ante` at multiples of 2, `lastflight` at multiples of 5, `wall` at multiples of 25, `bonus`,
+      `storm` and `balcony` at multiples of 100), so that the round's return is the game's at every play amount; a
+      round in another mode at any other play amount is `INVALID_REQUEST`. `costs` is in the game's display model
+      (`/game/open`), in hundredths of the play amount, and the same rules apply as for the games above: the wallet
+      bet's `amount` is the round's cost, the stake limits apply to it, the win is a whole number of hundredths of the
+      play amount (`script.win`, a multiple of 10) never above `cap`, and the wallet win's `amount` is
+      `floor(bet * script.win / 100)`. `buy` in a climb game is `INVALID_REQUEST`, as are `wall`, `storm`, `balcony`
+      and `lastflight` in any other game. A play amount whose largest possible win, `floor(bet * cap / 100)`, is above the
+      largest amount a wallet call carries (2^53 - 1 minor units) is `INVALID_REQUEST` before anything is debited.
+
+      Climb: nothing carries from round to round. The board is 5 by 4 and wins on `lines`: 3, 4 or 5 of a kind from
+      the first reel, left to right. The Prince is wild. On a base spin he may land on the bottom row of the second
+      or third reel; while a winning line passes through his own cell he climbs one row, and the rest of the board
+      is drawn and won on again. A climb off the top row opens the Tower in the same round, at storey 0. In the Tower
+      he stands on the middle reel and climbs storeys instead. A storey is a win multiplier and nothing else: every
+      line win of a spin is multiplied by the multiplier of the storey the spin is played from (`storeyMultipliers`,
+      doubled in `storm`), and no storey awards anything by itself. A win through the Prince's cell lifts him one
+      storey; a Rope, which may land on the middle reel above him, lifts him two. He has `grips` spins
+      (`stormGrips` in `storm`) to find the next lift: a lift gives them all back, and the Tower ends when none is
+      left. Storey `window` (12) is the Window, which awards nothing by itself either: it starts the Rescue,
+      `rescueSpins` spins with the whole middle reel wild and every win multiplied by `rescueMultiplier`. `bonus` and
+      `storm` start the Tower at storey 0, `balcony` at storey `starts.balcony` and `lastflight` at storey
+      `starts.lastflight`. There is no fixed top win, only the limit on a round's total: a round never wins more
+      than `cap`, and it ends at once when its running total reaches `cap`.
+
     - Quincunx (`galton-99`, family galton): a ball-drop original on a Galton board. A round is one step: the player picks a `bet`, a number of `rows`
       (8 to 16) and a `risk` (`low`, `medium` or `high`), and a ball drops down the board. Its path is drawn with the
       round: at each row it goes left or right, and the slot it lands in (the number of right steps, 0 to `rows`)
@@ -170,7 +200,7 @@ info:
     precision, the games, the number of rounds, the bet of each round and an expiry. The operator chooses the
     `reward_id`; it is unique per operator, and creating the same reward again is safe (see Idempotency).
     - The bet must be a valid stake for every game of the reward, in `GET /v1/games` terms: within the currency's
-      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind or folds game, one of its `bets`. The stake limits are checked
+      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds or climb game, one of its `bets`. The stake limits are checked
       when the reward is created; a later change to them does not affect a reward that exists.
     - The player plays the rounds in any of the reward's games, in a session of that player, currency and precision,
       until `expires_at`. `/game/open` lists the session's usable rewards and the game client plays one free round by
@@ -212,6 +242,9 @@ info:
     - A galton `/game/round` response is small and fixed in shape, under 0.3 KiB.
     - A folds `/game/round` response is bounded by `maxFreeSpins` (100): about 0.6 KiB a spin, so a base round with
       no Kaleidoscope is about 0.6 KiB, a Kaleidoscope of ten spins about 6 KiB, and the largest possible about 60 KiB.
+    - A climb `/game/round` response is bounded: at most 4 base boards, `grips` Tower spins a storey (36 in all) and
+      `rescueSpins` Rescue spins, each board with at most one win a line. Over 3,000,000 rounds, script included: a
+      base round 0.3 KiB (99% under 1.1 KiB), the largest round seen, a Tower of 30 spins, about 9 KiB.
     - A pay-anywhere `/game/round` response has no fixed bound short of the game's own (`maxTumbles` a spin,
       `maxFreeSpins` a feature), so a client accepts any size. Over 1,000,000 rounds of each mode, script included: a
       base or ante round 0.5 KiB (99% under 1.1 KiB, the largest seen about 17 KiB), a bought round 6 KiB (99% under
@@ -485,6 +518,10 @@ paths:
         it: the draws, in the order they were used, reproduce the round on the game and engine versions the page names;
         on a provably fair round, the revealed server seed, the client seed and the nonce reproduce the draws. Fun
         rounds are not recorded and are never found.
+        A climb round has `climb` instead: its mode, play amount, the amount debited and the win split between the
+        base spin, the Tower and the Rescue. Its page shows the same, the round's key moments (the Prince landing, the
+        rows he climbed, the Tower opened or started, the Ropes, the storey the Tower ended at, the Rescue, the cap
+        reached) and how to replay it, as for a folds round. Fun rounds are not recorded and are never found.
         A free round (see Free rounds) has `reward_id`, no bet transaction, only its win, and a `cost` of 0.
       parameters:
         - name: X-Operator-Id
@@ -619,6 +656,20 @@ paths:
                       bet: 100
                       cost: 100
                       win_x100: { base: 2380, free: 2910 }
+                climb:
+                  value:
+                    round_id: 2a6d0f38-9c14-4e7b-b3a5-8f1e7d4c0b96
+                    game_id: rosewall
+                    round_url: 'https://play.polarkast.example/rounds/rt_7c1e9a3f5b0d42868e2a4c6f8b0d1e37'
+                    expires_at: '2026-01-15T10:15:00.000Z'
+                    transactions:
+                      - { transaction_id: 6e0b4d17-3a8c-4f52-9d61-b7c2e5a0f384, kind: bet, amount: 100, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: 0d9f3b62-5e7a-4c18-a4d0-1f8b6c3e9a25, kind: win, amount: 1180, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
+                    climb:
+                      mode: base
+                      bet: 100
+                      cost: 100
+                      win_x100: { base: 1060, tower: 120, rescue: 0 }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -634,7 +685,7 @@ paths:
         Lists every game Polarkast offers that has an RTP, whether or not it is enabled for this operator, ordered by
         `game_id`. Each RTP variant of a game is its own `game_id` with its own `rtp`. The RTP comes from the game's
         math, the same source its certification uses: a weighted game's from its outcome table, a hold-and-win,
-        pay-anywhere, canals, offers, starbind or folds game's from the verified simulation of each mode, a galton game's from its
+        pay-anywhere, canals, offers, starbind, folds or climb game's from the verified simulation of each mode, a galton game's from its
         multiplier tables, the same for every table. A game without an RTP is not listed.
         `enabled` says whether this operator can launch the game now. `stakes` has one entry per currency enabled for
         the operator, with the limits `/v1/launch` and `/game/round` apply; a reward's `bet` must be valid in them (see
@@ -885,11 +936,11 @@ paths:
         and the currency's `currency_symbol` when Polarkast has configured one.
         A galton game carries its display model (`game`, with the multiplier tables) and the operator's `stake_limits`, but
         no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
-        For a hold-and-win, pay-anywhere, canals, offers, starbind or folds game it also carries what the client needs to draw the game without its
+        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds or climb game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits.
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
-        ante round, a canals, offers, starbind or folds round in any mode but `base` (and an offers `rare` round) only where
+        ante round, a canals, offers, starbind, folds or climb round in any mode but `base` (and an offers `rare` round) only where
         its cost is a whole number of minor units (see Games).
         A money session also carries `rewards`: the player's rewards this session can play now (see Free rounds).
       security: []
@@ -1160,6 +1211,38 @@ paths:
                     server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
                     client_seed: polarkast
                     next_nonce: 0
+                climb:
+                  value:
+                    game_session_id: 3f7a1c95-8d2e-4b60-a5f4-6e0c9b1d7a42
+                    player_id: player-42
+                    game_id: rosewall
+                    currency: EUR
+                    precision: 2
+                    balance: 100000
+                    currency_symbol: '€'
+                    game:
+                      id: 'rosewall'
+                      version: 1
+                      kind: 'climb'
+                      name: 'Rosewall'
+                      symbols: [{"id": 0, "key": "quill", "name": "Quill"}, {"id": 1, "key": "thimble", "name": "Thimble"}, {"id": 2, "key": "key", "name": "Key"}, {"id": 3, "key": "candle", "name": "Candle"}, {"id": 4, "key": "comb", "name": "Comb"}, {"id": 5, "key": "rose", "name": "Rose"}, {"id": 6, "key": "harp", "name": "Harp"}, {"id": 7, "key": "goblet", "name": "Goblet"}, {"id": 8, "key": "crown", "name": "Crown"}, {"id": 9, "key": "prince", "name": "Prince"}, {"id": 10, "key": "rope", "name": "Rope"}]
+                      lines: [[0, 0, 0, 0, 0], [1, 1, 1, 1, 1], [2, 2, 2, 2, 2], [3, 3, 3, 3, 3], [0, 1, 2, 1, 0], [3, 2, 1, 2, 3], [1, 2, 3, 2, 1], [2, 1, 0, 1, 2], [0, 0, 1, 0, 0], [1, 1, 0, 1, 1], [1, 1, 2, 1, 1], [2, 2, 1, 2, 2], [2, 2, 3, 2, 2], [3, 3, 2, 3, 3], [0, 1, 1, 1, 0], [1, 0, 0, 0, 1], [2, 3, 3, 3, 2], [3, 2, 2, 2, 3], [1, 2, 2, 2, 1], [2, 1, 1, 1, 2]]
+                      pays: [[50, 120, 250], [50, 120, 250], [70, 150, 350], [70, 200, 500], [70, 200, 500], [120, 250, 700], [120, 350, 1000], [200, 500, 1500], [250, 750, 2500]]
+                      grips: 3
+                      stormGrips: 2
+                      storeyMultipliers: [1, 1, 2, 3, 4, 5, 8, 10, 15, 25, 50, 100]
+                      window: 12
+                      rescueSpins: 3
+                      rescueMultiplier: 250
+                      starts: {"balcony": 5, "lastflight": 8}
+                      cap: 2500000
+                      costs: {"ante": 150, "wall": 312, "bonus": 9823, "storm": 6059, "balcony": 25701, "lastflight": 45360}
+                    bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
+                    bet: 100
+                    stake_limits: { min: 10, max: 1000000 }
+                    server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
+                    client_seed: polarkast
+                    next_nonce: 0
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/InvalidSession' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1225,6 +1308,13 @@ paths:
         `script`: the base spin (none for a bought round) and the Kaleidoscope's free spins, each with the board as
         drawn, the mirrors that landed, the fold and the board it shows, and the win split (`baseWin`, `freeWin`).
         `force_outcome` is not available (`INVALID_REQUEST`).
+        Climb games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is
+        `base` (the default), `ante`, `wall`, `bonus`, `storm`, `balcony` or `lastflight` (the last six only at play
+        amounts where the cost is a whole number of minor units, otherwise `INVALID_REQUEST`); the wallet bet is the
+        round's `cost` (see Games), and the stake limits apply to it. Nothing is kept between rounds. The response
+        carries the round's `script`: the base boards (none for a bought round), the Tower's spins and the Rescue's,
+        each board with its line wins, and the win split (`baseWin`, `towerWin`, `rescueWin`).
+        `force_outcome` is not available (`INVALID_REQUEST`).
         Galton games: `bet` is any positive amount within the stake limits, `rows` is an integer from 8 to
         16 and `risk` is `low`, `medium` or `high`; all three are required. A bet whose largest possible
         payout, `bet * 100000 / 100` rounded up, is above 2^53-1, a `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
@@ -1232,8 +1322,9 @@ paths:
         or `risk` is `TRANSACTION_MISMATCH`. The wallet bet is `bet`, the stake limits apply to it, and the round is
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
         `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
-        `ante` in any other game, `buy` in a weighted, starbind or folds game, `starfall`, `bright` or `totality` outside
-        starbind games, and `charged`, `deep` or `singularity` outside folds games are `INVALID_REQUEST`.
+        `ante` in any other game, `buy` in a weighted, starbind, folds or climb game, `starfall`, `bright` or `totality`
+        outside starbind games, `charged`, `deep` or `singularity` outside folds games, and `wall`, `storm`, `balcony` or
+        `lastflight` outside climb games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
         rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -1258,7 +1349,8 @@ paths:
               offers_grand: { value: { game_session_id: b4d8f2a6-5e1c-4a39-9c70-d3e6a8b1f592, request_id: r6, bet: 100, mode: grand } }
               galton: { value: { game_session_id: c5e9a3b7-6f2d-4b18-8a40-e1d7c9b3f604, request_id: r10, bet: 500, rows: 16, risk: high } }
               eclipse: { value: { game_session_id: 9a4c1e72-5d3b-4f80-b2e6-1c7d0f9a3e58, request_id: r9, bet: 100, mode: bonus } }
-              folds_singularity: { value: { game_session_id: 5c1f8e37-2a94-4d60-b7e3-9f0a6d2c4b81, request_id: r8, bet: 100, mode: singularity } }
+              folds_rose: { value: { game_session_id: 5c1f8e37-2a94-4d60-b7e3-9f0a6d2c4b81, request_id: r8, bet: 100, mode: singularity } }
+              climb_storm: { value: { game_session_id: 3f7a1c95-8d2e-4b60-a5f4-6e0c9b1d7a42, request_id: r11, bet: 100, mode: storm } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -1355,6 +1447,46 @@ paths:
                     payout: 5290
                     balance: 105190
                     script: {"base": {"drawn": [4, 6, 7, 0, 7, 3, 4, 2, 7, 3, 8, 1, 0, 2, 4, 7, 1, 1, 8, 0, 5, 6, 7, 5, 6, 4, 3, 0, 4, 4, 1, 3, 4, 4, 2, 5], "fold": 3, "grid": [4, 6, 7, 7, 6, 4, 6, 2, 7, 7, 2, 6, 7, 7, 4, 4, 7, 7, 7, 7, 4, 4, 7, 7, 6, 2, 7, 7, 2, 6, 4, 6, 7, 7, 6, 4], "landed": [{"column": 1, "row": 3}, {"column": 3, "row": 0}, {"column": 5, "row": 5}], "lustre": 1, "mirrors": 3, "oneGlass": false, "toppedUp": false, "win": 2380, "wins": [{"count": 8, "glass": 4, "win": 40}, {"count": 8, "glass": 6, "win": 90}, {"count": 16, "glass": 7, "win": 2250}]}, "baseWin": 2380, "capped": false, "free": [{"capped": false, "drawn": [4, 3, 8, 8, 8, 5, 8, 8, 6, 1, 6, 8, 0, 3, 4, 6, 1, 3, 2, 3, 1, 7, 6, 5, 5, 1, 8, 4, 6, 7, 6, 7, 6, 3, 8, 0], "fold": 1, "grid": [4, 3, 8, 8, 8, 5, 8, 8, 6, 1, 6, 8, 0, 3, 4, 6, 1, 3, 0, 3, 4, 6, 1, 3, 8, 8, 6, 1, 6, 8, 4, 3, 8, 8, 8, 5], "landed": [], "lustre": 1, "mirrors": 1, "mirrorsBefore": 1, "oneGlass": false, "spinsAdded": 0, "spinsLeft": 7, "toppedUp": false, "total": 870, "win": 870, "wins": [{"count": 12, "glass": 8, "win": 870}]}, {"capped": false, "drawn": [5, 2, 2, 7, 6, 0, 7, 7, 7, 3, 6, 4, 6, 7, 3, 7, 1, 2, 3, 4, 4, 8, 0, 6, 3, 6, 1, 3, 6, 6, 8, 2, 1, 3, 1, 4], "fold": 1, "grid": [5, 2, 2, 7, 6, 0, 7, 7, 7, 3, 6, 4, 6, 7, 3, 7, 1, 2, 6, 7, 3, 7, 1, 2, 7, 7, 7, 3, 6, 4, 5, 2, 2, 7, 6, 0], "landed": [], "lustre": 1, "mirrors": 1, "mirrorsBefore": 1, "oneGlass": false, "spinsAdded": 0, "spinsLeft": 6, "toppedUp": false, "total": 1470, "win": 600, "wins": [{"count": 12, "glass": 7, "win": 600}]}, {"capped": false, "drawn": [8, 0, 8, 6, 0, 5, 1, 4, 4, 3, 2, 1, 1, 1, 6, 7, 8, 7, 2, 8, 8, 8, 3, 7, 3, 6, 5, 8, 0, 5, 0, 6, 3, 1, 5, 1], "fold": 1, "grid": [8, 0, 8, 6, 0, 5, 1, 4, 4, 3, 2, 1, 1, 1, 6, 7, 8, 7, 1, 1, 6, 7, 8, 7, 1, 4, 4, 3, 2, 1, 8, 0, 8, 6, 0, 5], "landed": [], "lustre": 1, "mirrors": 1, "mirrorsBefore": 1, "oneGlass": false, "spinsAdded": 0, "spinsLeft": 5, "toppedUp": false, "total": 1500, "win": 30, "wins": [{"count": 8, "glass": 1, "win": 30}]}, {"capped": false, "drawn": [6, 3, 2, 1, 5, 7, 2, 8, 4, 3, 3, 8, 3, 5, 3, 6, 7, 0, 6, 3, 8, 2, 1, 7, 7, 2, 4, 3, 3, 6, 5, 0, 5, 6, 0, 1], "fold": 1, "grid": [6, 3, 2, 1, 5, 7, 2, 8, 4, 3, 3, 8, 3, 5, 3, 6, 7, 0, 3, 5, 3, 6, 7, 0, 2, 8, 4, 3, 3, 8, 6, 3, 2, 1, 5, 7], "landed": [], "lustre": 1, "mirrors": 1, "mirrorsBefore": 1, "oneGlass": false, "spinsAdded": 0, "spinsLeft": 4, "toppedUp": false, "total": 1590, "win": 90, "wins": [{"count": 10, "glass": 3, "win": 90}]}, {"capped": false, "drawn": [1, 8, 8, 5, 2, 1, 8, 6, 5, 0, 4, 7, 7, 2, 2, 6, 2, 1, 0, 1, 6, 8, 8, 5, 6, 2, 1, 4, 7, 5, 7, 4, 1, 0, 7, 7], "fold": 1, "grid": [1, 8, 8, 5, 2, 1, 8, 6, 5, 0, 4, 7, 7, 2, 2, 6, 2, 1, 7, 2, 2, 6, 2, 1, 8, 6, 5, 0, 4, 7, 1, 8, 8, 5, 2, 1], "landed": [], "lustre": 1, "mirrors": 1, "mirrorsBefore": 1, "oneGlass": false, "spinsAdded": 0, "spinsLeft": 3, "toppedUp": false, "total": 1620, "win": 30, "wins": [{"count": 8, "glass": 2, "win": 30}]}, {"capped": false, "drawn": [0, 6, 6, 3, 1, 6, 4, 5, 5, 0, 1, 6, 5, 5, 7, 7, 5, 2, 3, 3, 6, 8, 7, 0, 0, 6, 6, 2, 1, 1, 4, 3, 5, 6, 8, 5], "fold": 1, "grid": [0, 6, 6, 3, 1, 6, 4, 5, 5, 0, 1, 6, 5, 5, 7, 7, 5, 2, 5, 5, 7, 7, 5, 2, 4, 5, 5, 0, 1, 6, 0, 6, 6, 3, 1, 6], "landed": [], "lustre": 1, "mirrors": 1, "mirrorsBefore": 1, "oneGlass": false, "spinsAdded": 0, "spinsLeft": 2, "toppedUp": false, "total": 1850, "win": 230, "wins": [{"count": 10, "glass": 5, "win": 140}, {"count": 8, "glass": 6, "win": 90}]}, {"capped": false, "drawn": [3, 7, 1, 8, 8, 6, 6, 6, 8, 0, 8, 7, 8, 4, 7, 4, 1, 7, 8, 0, 8, 6, 2, 5, 6, 2, 3, 2, 5, 7, 0, 7, 2, 6, 1, 5], "fold": 1, "grid": [3, 7, 1, 8, 8, 6, 6, 6, 8, 0, 8, 7, 8, 4, 7, 4, 1, 7, 8, 4, 7, 4, 1, 7, 6, 6, 8, 0, 8, 7, 3, 7, 1, 8, 8, 6], "landed": [], "lustre": 1, "mirrors": 1, "mirrorsBefore": 1, "oneGlass": false, "spinsAdded": 0, "spinsLeft": 1, "toppedUp": false, "total": 2300, "win": 450, "wins": [{"count": 8, "glass": 7, "win": 100}, {"count": 10, "glass": 8, "win": 350}]}, {"capped": false, "drawn": [1, 7, 2, 6, 6, 3, 6, 6, 3, 0, 8, 8, 8, 0, 0, 8, 6, 5, 2, 3, 7, 4, 2, 0, 8, 8, 5, 5, 5, 3, 1, 8, 3, 5, 5, 1], "fold": 2, "grid": [1, 7, 2, 2, 7, 1, 6, 6, 3, 3, 6, 6, 8, 0, 0, 0, 0, 8, 8, 0, 0, 0, 0, 8, 6, 6, 3, 3, 6, 6, 1, 7, 2, 2, 7, 1], "landed": [{"column": 1, "row": 4}], "lustre": 1, "mirrors": 2, "mirrorsBefore": 1, "oneGlass": false, "spinsAdded": 1, "spinsLeft": 1, "toppedUp": false, "total": 2420, "win": 120, "wins": [{"count": 8, "glass": 0, "win": 30}, {"count": 8, "glass": 6, "win": 90}]}, {"capped": false, "drawn": [2, 4, 1, 1, 4, 0, 5, 5, 8, 1, 5, 7, 8, 6, 5, 5, 8, 5, 5, 5, 6, 0, 8, 7, 5, 2, 2, 7, 6, 1, 6, 5, 6, 7, 4, 6], "fold": 2, "grid": [2, 4, 1, 1, 4, 2, 5, 5, 8, 8, 5, 5, 8, 6, 5, 5, 6, 8, 8, 6, 5, 5, 6, 8, 5, 5, 8, 8, 5, 5, 2, 4, 1, 1, 4, 2], "landed": [], "lustre": 1, "mirrors": 2, "mirrorsBefore": 2, "oneGlass": false, "spinsAdded": 0, "spinsLeft": 0, "toppedUp": false, "total": 2910, "win": 490, "wins": [{"count": 12, "glass": 5, "win": 350}, {"count": 8, "glass": 8, "win": 140}]}], "freeWin": 2910, "mode": "base", "oneGlass": false, "startMirrors": 1, "triggered": true, "win": 5290}
+                climb:
+                  summary: A base round in which the Prince lands, a line of four combs wins 2x through him and he climbs one row; the second board wins nothing
+                  value:
+                    round_id: 5b8e1d70-4a3c-4f92-8e06-c1d7a9f2b345
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 200
+                    balance: 100100
+                    script: {"mode": "base", "base": [{"grid": [0, 4, 0, 3, 4, 8, 4, 8, 5, 3, 8, 9, 0, 7, 4, 8, 3, 3, 2, 8], "wins": [{"line": 6, "symbol": 4, "length": 4, "cells": [1, 6, 11, 14], "win": 200, "viaPrince": true}], "prince": 11, "win": 200, "climbed": true, "total": 200, "capped": false}, {"grid": [0, 3, 6, 1, 5, 5, 2, 3, 6, 6, 9, 3, 8, 1, 1, 1, 1, 7, 7, 6], "wins": [], "prince": 10, "win": 0, "climbed": false, "total": 200, "capped": false}], "startStorey": null, "tower": [], "rescue": [], "win": 200, "baseWin": 200, "towerWin": 0, "rescueWin": 0, "triggered": false, "window": false, "capped": false}
+                climb_tower:
+                  summary: A base round in which the Prince climbs all four rows and opens the Tower, where one win lifts him to storey 1 before his three grips run out; 11.8x
+                  value:
+                    round_id: 2a6d0f38-9c14-4e7b-b3a5-8f1e7d4c0b96
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 1180
+                    balance: 101080
+                    script: {"mode": "base", "base": [{"grid": [1, 0, 0, 4, 5, 5, 6, 4, 7, 6, 2, 9, 8, 8, 6, 6, 0, 2, 8, 3], "wins": [{"line": 3, "symbol": 4, "length": 3, "cells": [3, 7, 11], "win": 70, "viaPrince": true}], "prince": 11, "win": 70, "climbed": true, "total": 70, "capped": false}, {"grid": [3, 2, 1, 2, 5, 1, 1, 2, 3, 5, 9, 5, 1, 8, 0, 0, 3, 5, 8, 4], "wins": [{"line": 2, "symbol": 1, "length": 3, "cells": [2, 6, 10], "win": 50, "viaPrince": true}, {"line": 13, "symbol": 2, "length": 3, "cells": [3, 7, 10], "win": 70, "viaPrince": true}], "prince": 10, "win": 120, "climbed": true, "total": 190, "capped": false}, {"grid": [8, 6, 2, 1, 7, 8, 7, 2, 0, 9, 4, 4, 4, 8, 2, 2, 0, 7, 5, 4], "wins": [{"line": 14, "symbol": 8, "length": 4, "cells": [0, 5, 9, 13], "win": 750, "viaPrince": true}], "prince": 9, "win": 750, "climbed": true, "total": 940, "capped": false}, {"grid": [1, 3, 2, 2, 1, 2, 4, 7, 9, 7, 8, 5, 3, 5, 0, 5, 5, 6, 8, 1], "wins": [{"line": 0, "symbol": 1, "length": 3, "cells": [0, 4, 8], "win": 50, "viaPrince": true}, {"line": 7, "symbol": 2, "length": 3, "cells": [2, 5, 8], "win": 70, "viaPrince": true}], "prince": 8, "win": 120, "climbed": true, "total": 1060, "capped": false}], "startStorey": 0, "tower": [{"grid": [8, 6, 8, 1, 3, 6, 3, 4, 5, 8, 9, 4, 8, 8, 8, 6, 8, 5, 7, 5], "wins": [{"line": 10, "symbol": 6, "length": 3, "cells": [1, 5, 10], "win": 120, "viaPrince": true}], "storey": 0, "grips": 3, "multiplier": 1, "rope": null, "lifted": 1, "storeyAfter": 1, "gripsAfter": 3, "win": 120, "total": 120, "capped": false}, {"grid": [1, 0, 2, 2, 4, 7, 4, 3, 7, 5, 9, 7, 8, 7, 8, 7, 8, 7, 8, 5], "wins": [], "storey": 1, "grips": 3, "multiplier": 1, "rope": null, "lifted": 0, "storeyAfter": 1, "gripsAfter": 2, "win": 0, "total": 120, "capped": false}, {"grid": [2, 8, 0, 1, 4, 4, 3, 4, 7, 7, 9, 1, 8, 6, 7, 8, 8, 8, 8, 8], "wins": [], "storey": 1, "grips": 2, "multiplier": 1, "rope": null, "lifted": 0, "storeyAfter": 1, "gripsAfter": 1, "win": 0, "total": 120, "capped": false}, {"grid": [1, 0, 2, 0, 6, 7, 8, 3, 8, 8, 9, 7, 7, 6, 7, 6, 7, 7, 7, 8], "wins": [], "storey": 1, "grips": 1, "multiplier": 1, "rope": null, "lifted": 0, "storeyAfter": 1, "gripsAfter": 0, "win": 0, "total": 120, "capped": false}], "rescue": [], "win": 1180, "baseWin": 1060, "towerWin": 120, "rescueWin": 0, "triggered": true, "window": false, "capped": false}
+                climb_storm:
+                  summary: A storm round, the Tower from storey 0 with two grips and every storey multiplier doubled; five crowns through the Prince win 25x times 2
+                  value:
+                    round_id: 8c3f6a21-0b7d-4e59-a2c8-4d9e1f6b0a73
+                    mode: storm
+                    bet: 100
+                    cost: 6059
+                    payout: 5000
+                    balance: 98941
+                    script: {"mode": "storm", "base": [], "startStorey": 0, "tower": [{"grid": [8, 2, 2, 6, 4, 8, 4, 4, 2, 1, 9, 8, 8, 8, 8, 7, 8, 0, 5, 7], "wins": [{"line": 4, "symbol": 8, "length": 5, "cells": [0, 5, 10, 13, 16], "win": 5000, "viaPrince": true}], "storey": 0, "grips": 2, "multiplier": 2, "rope": null, "lifted": 1, "storeyAfter": 1, "gripsAfter": 2, "win": 5000, "total": 5000, "capped": false}, {"grid": [1, 1, 1, 0, 4, 3, 6, 1, 8, 8, 9, 5, 8, 7, 0, 6, 5, 8, 8, 8], "wins": [], "storey": 1, "grips": 2, "multiplier": 2, "rope": null, "lifted": 0, "storeyAfter": 1, "gripsAfter": 1, "win": 0, "total": 5000, "capped": false}, {"grid": [0, 4, 4, 0, 8, 6, 2, 3, 3, 8, 9, 7, 8, 8, 4, 7, 6, 7, 7, 5], "wins": [], "storey": 1, "grips": 1, "multiplier": 2, "rope": null, "lifted": 0, "storeyAfter": 1, "gripsAfter": 0, "win": 0, "total": 5000, "capped": false}], "rescue": [], "win": 5000, "baseWin": 0, "towerWin": 5000, "rescueWin": 0, "triggered": true, "window": false, "capped": false}
+                climb_rescue:
+                  summary: A lastflight round, the Tower from storey 8; two Ropes lift the Prince to the Window and the Rescue plays three spins at 250 times, 5,030x in all
+                  value:
+                    round_id: e4a7c2b9-6d15-4f38-9b0e-7a3c5d1f8e62
+                    mode: lastflight
+                    bet: 100
+                    cost: 45360
+                    payout: 503000
+                    balance: 557640
+                    script: {"mode": "lastflight", "base": [], "startStorey": 8, "tower": [{"grid": [2, 2, 0, 1, 4, 3, 4, 6, 2, 2, 9, 1, 8, 7, 7, 7, 8, 2, 8, 8], "wins": [], "storey": 8, "grips": 3, "multiplier": 15, "rope": null, "lifted": 0, "storeyAfter": 8, "gripsAfter": 2, "win": 0, "total": 0, "capped": false}, {"grid": [1, 0, 8, 2, 4, 3, 7, 0, 6, 5, 9, 7, 8, 7, 8, 8, 7, 8, 8, 8], "wins": [], "storey": 8, "grips": 2, "multiplier": 15, "rope": null, "lifted": 0, "storeyAfter": 8, "gripsAfter": 1, "win": 0, "total": 0, "capped": false}, {"grid": [0, 7, 1, 2, 4, 7, 8, 3, 4, 10, 9, 7, 8, 8, 8, 8, 8, 8, 8, 5], "wins": [{"line": 10, "symbol": 7, "length": 3, "cells": [1, 5, 10], "win": 3000, "viaPrince": true}], "storey": 8, "grips": 1, "multiplier": 15, "rope": 9, "lifted": 2, "storeyAfter": 10, "gripsAfter": 3, "win": 3000, "total": 3000, "capped": false}, {"grid": [2, 2, 1, 2, 4, 3, 4, 4, 7, 10, 9, 8, 8, 8, 8, 7, 8, 7, 8, 8], "wins": [], "storey": 10, "grips": 3, "multiplier": 50, "rope": 9, "lifted": 2, "storeyAfter": 12, "gripsAfter": 3, "win": 0, "total": 3000, "capped": false}], "rescue": [{"grid": [7, 8, 8, 5, 7, 6, 7, 6, 9, 9, 9, 9, 7, 8, 7, 6, 8, 8, 6, 6], "wins": [{"line": 0, "symbol": 7, "length": 4, "cells": [0, 4, 8, 12], "win": 125000, "viaPrince": true}, {"line": 8, "symbol": 7, "length": 4, "cells": [0, 4, 9, 12], "win": 125000, "viaPrince": true}], "multiplier": 250, "win": 250000, "total": 250000, "capped": false}, {"grid": [8, 5, 8, 7, 6, 6, 7, 5, 9, 9, 9, 9, 6, 8, 7, 5, 7, 7, 5, 8], "wins": [{"line": 5, "symbol": 7, "length": 4, "cells": [3, 6, 9, 14], "win": 125000, "viaPrince": true}, {"line": 17, "symbol": 7, "length": 4, "cells": [3, 6, 10, 14], "win": 125000, "viaPrince": true}], "multiplier": 250, "win": 250000, "total": 500000, "capped": false}, {"grid": [7, 8, 5, 8, 6, 6, 7, 7, 9, 9, 9, 9, 6, 5, 8, 8, 7, 6, 8, 7], "wins": [], "multiplier": 250, "win": 0, "total": 500000, "capped": false}], "win": 503000, "baseWin": 0, "towerWin": 3000, "rescueWin": 500000, "triggered": true, "window": true, "capped": false}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
@@ -1693,6 +1825,7 @@ components:
         galton: { $ref: '#/components/schemas/GaltonRound' }
         starbind: { $ref: '#/components/schemas/StarbindRound' }
         folds: { $ref: '#/components/schemas/FoldsRound' }
+        climb: { $ref: '#/components/schemas/ClimbRound' }
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Present only for a free round (see Free rounds), which has no bet transaction.
@@ -1792,6 +1925,24 @@ components:
           properties:
             base: { type: integer, minimum: 0, description: 'The base spin; 0 for a bought round.' }
             free: { type: integer, minimum: 0, description: The Kaleidoscope. }
+    ClimbRound:
+      type: object
+      description: Climb rounds only; absent for other games.
+      required: [mode, bet, cost, win_x100]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited, the bet transaction's `amount`; 0 for a free round.
+        win_x100:
+          type: object
+          description: The win split, in hundredths of the play amount. The payout is `floor(bet * (base + tower + rescue) / 100)`.
+          required: [base, tower, rescue]
+          properties:
+            base: { type: integer, minimum: 0, description: 'The base spin and its climbs; 0 for a bought round.' }
+            tower: { type: integer, minimum: 0, description: "The Tower's spins, without the Rescue." }
+            rescue: { type: integer, minimum: 0, description: The Rescue. }
     HoldAndWinRound:
       type: object
       description: Hold-and-win rounds only; absent for other games.
@@ -1951,7 +2102,7 @@ components:
             reward's, and the reward is neither cancelled nor expired and has rounds left. Soonest `expires_at` first.
           items: { $ref: '#/components/schemas/OpenReward' }
         game:
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds and galton games only. The display model; `kind` tells the families apart.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb and galton games only. The display model; `kind` tells the families apart.
           oneOf:
             - $ref: '#/components/schemas/HoldAndWinGame'
             - $ref: '#/components/schemas/PayAnywhereGame'
@@ -1959,11 +2110,12 @@ components:
             - $ref: '#/components/schemas/OffersGame'
             - $ref: '#/components/schemas/StarbindGame'
             - $ref: '#/components/schemas/FoldsGame'
+            - $ref: '#/components/schemas/ClimbGame'
             - $ref: '#/components/schemas/GaltonGame'
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind and folds games only. The play amounts this session may use, smallest first: the
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds and climb games only. The play amounts this session may use, smallest first: the
             operator's minimum stake for the currency, then every amount of 1, 2 or 5 times a power of ten minor units
             above it, up to the maximum stake, at most 16 amounts in all.
           minItems: 1
@@ -1971,10 +2123,10 @@ components:
           items: { $ref: '#/components/schemas/PositiveAmount' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind and folds games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante or starfall round in this game and currency when it is in `bets`, otherwise the smallest.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds and climb games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, starfall or wall round in this game and currency when it is in `bets`, otherwise the smallest.
         stake_limits:
           type: object
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
           required: [min, max]
           properties:
             min: { $ref: '#/components/schemas/PositiveAmount' }
@@ -1999,10 +2151,10 @@ components:
         request_id: { type: string, description: 'Idempotency key, unique per game session.' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind or folds round, which debits its `cost`.
+          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds or climb round, which debits its `cost`.
         mode:
           $ref: '#/components/schemas/RoundModeRequest'
-          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals and offers games; `bonus` for canals, offers, starbind and folds games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged`, `deep` and `singularity` for folds games only.
+          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers and climb games; `bonus` for canals, offers, starbind, folds and climb games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged`, `deep` and `singularity` for folds games only; `wall`, `storm`, `balcony` and `lastflight` for climb games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -2022,7 +2174,7 @@ components:
           $ref: '#/components/schemas/GaltonRisk'
           description: Galton games only, required for them.
     GameRoundResponse:
-      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds` or `galton`). Their required fields and scripts differ, so a response matches only its own."
+      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb` or `galton`). Their required fields and scripts differ, so a response matches only its own."
       anyOf:
         - $ref: '#/components/schemas/WeightedRoundResponse'
         - $ref: '#/components/schemas/HoldAndWinRoundResponse'
@@ -2031,6 +2183,7 @@ components:
         - $ref: '#/components/schemas/OffersRoundResponse'
         - $ref: '#/components/schemas/StarbindRoundResponse'
         - $ref: '#/components/schemas/FoldsRoundResponse'
+        - $ref: '#/components/schemas/ClimbRoundResponse'
         - $ref: '#/components/schemas/GaltonRoundResponse'
     WeightedRoundResponse:
       type: object
@@ -2145,6 +2298,22 @@ components:
         balance: { $ref: '#/components/schemas/Amount' }
         script: { $ref: '#/components/schemas/FoldsScript' }
         reward: { $ref: '#/components/schemas/RoundReward' }
+    ClimbRoundResponse:
+      type: object
+      required: [round_id, mode, bet, cost, payout, balance, script]
+      properties:
+        round_id: { type: string, description: 'For a fun round, an id for the client only: it is never recorded.' }
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited by the wallet bet; 0 for a free round.
+        payout:
+          $ref: '#/components/schemas/Amount'
+          description: The amount credited by the wallet win, `floor(bet * script.win / 100)`.
+        balance: { $ref: '#/components/schemas/Amount' }
+        script: { $ref: '#/components/schemas/ClimbScript' }
+        reward: { $ref: '#/components/schemas/RoundReward' }
     GaltonRoundResponse:
       type: object
       required: [round_id, bet, payout, balance, script]
@@ -2181,11 +2350,11 @@ components:
         multiplier: { type: integer, minimum: 0, maximum: 100000, description: "The table's multiplier for `slot`, in hundredths of the bet." }
     RoundMode:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals and offers games; `bonus` in canals, offers, starbind and folds games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged`, `deep` and `singularity` in folds games (see Games). Until Foldline was renamed, `charged` was `polish` and `singularity` was `rose`: a round request may still send the old spelling (a retry of a request made before the rename is sent as it was), and it is the same mode; responses always use the names of the enum.'
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight]
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers and climb games; `bonus` in canals, offers, starbind, folds and climb games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged`, `deep` and `singularity` in folds games; `wall`, `storm`, `balcony` and `lastflight` in climb games (see Games).'
     RoundModeRequest:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, polish, rose]
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, polish, rose]
       description: A round request's mode, a `RoundMode`. `polish` and `rose` are the former spellings of `charged` and `singularity` and mean the same in any round request; they are kept so that a request made before Foldline was renamed can be retried as it was sent. Clients send `charged` and `singularity`.
     Pots:
       type: array
@@ -2847,7 +3016,7 @@ components:
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind and folds games only. The play amounts a session in this currency offers, as
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds and climb games only. The play amounts a session in this currency offers, as
             `/game/open`'s `bets`. A reward's `bet` for this game must be one of them.
           minItems: 1
           maxItems: 16
@@ -2873,7 +3042,7 @@ components:
         rounds: { type: integer, minimum: 1, maximum: 1000, description: The number of free rounds. }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind or folds round's play amount.
+          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds or climb round's play amount.
         expires_at:
           type: string
           format: date-time
@@ -3200,6 +3369,188 @@ components:
             spinsLeft: { type: integer, minimum: 0, description: "Spins left after this one; 0 on a spin that ended the round." }
             total: { type: integer, minimum: 0, description: "The Kaleidoscope's win so far." }
             capped: { type: boolean, description: "This spin reached `cap`; the Kaleidoscope ends with it." }
+    ClimbGame:
+      type: object
+      description: |
+        Climb only. What the client draws and explains, without the engine: names, lines, the win table, the storey
+        multipliers and the prices. Amounts (`pays`, `cap`, `costs`) are in hundredths of the play amount. It holds no
+        weights or odds; the game's RTP is on its game sheet. The board is 5 by 4.
+      required: [kind, id, version, name, symbols, lines, pays, grips, stormGrips, storeyMultipliers, window, rescueSpins, rescueMultiplier, starts, cap, costs]
+      properties:
+        kind: { type: string, const: climb }
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: "The game's version; rounds record it." }
+        name: { type: string }
+        symbols:
+          type: array
+          description: 'By symbol id: 0 to 4 the lows and 5 to 8 the highs, which win on lines; 9 the Prince, a wild; 10 the Rope, which wins nothing, is not wild and ends a line''s run.'
+          minItems: 11
+          maxItems: 11
+          items:
+            type: object
+            required: [id, key, name]
+            properties:
+              id: { type: integer, minimum: 0, maximum: 10 }
+              key: { type: string }
+              name: { type: string }
+        lines:
+          type: array
+          description: The lines, each the row (0 at the top to 3) it takes on each of the five reels, in the order a line win's `line` indexes.
+          minItems: 1
+          maxItems: 50
+          items: { type: array, minItems: 5, maxItems: 5, items: { type: integer, minimum: 0, maximum: 3 } }
+        pays:
+          type: array
+          description: The win table, the same on the base boards, in the Tower and in the Rescue, before any multiplier. Per symbol (ids 0 to 8), what one line wins for 3, 4 and 5 of a kind.
+          minItems: 9
+          maxItems: 9
+          items: { type: array, minItems: 3, maxItems: 3, items: { type: integer, minimum: 10, multipleOf: 10 } }
+        grips: { type: integer, minimum: 1, maximum: 10, description: 'The Tower spins the Prince has to find the next lift; a lift gives them all back.' }
+        stormGrips: { type: integer, minimum: 1, maximum: 10, description: 'The same in `storm`.' }
+        storeyMultipliers:
+          type: array
+          description: Per storey 0 to 11, what every line win of a Tower spin played from that storey is multiplied by; doubled in `storm`. A storey is a win multiplier and awards nothing by itself.
+          minItems: 12
+          maxItems: 12
+          items: { type: integer, minimum: 1, maximum: 1000 }
+        window: { type: integer, const: 12, description: 'The storey that is the Window: reaching it ends the Tower and starts the Rescue. It awards nothing by itself.' }
+        rescueSpins: { type: integer, minimum: 1, maximum: 10, description: The spins the Rescue plays. }
+        rescueMultiplier: { type: integer, minimum: 1, maximum: 1000, description: What every line win of a Rescue spin is multiplied by. }
+        starts:
+          type: object
+          description: The storey the Tower starts at in `balcony` and `lastflight`; it starts at 0 when opened by the base spin, in `bonus` and in `storm`.
+          required: [balcony, lastflight]
+          properties:
+            balcony: { type: integer, minimum: 0, maximum: 11 }
+            lastflight: { type: integer, minimum: 0, maximum: 11 }
+        cap: { type: integer, minimum: 10, multipleOf: 10, description: "The limit on a round's total win, base boards, Tower and Rescue together. No outcome wins a fixed top amount." }
+        costs:
+          type: object
+          description: 'What each mode but `base` (100) costs. A mode is offered only at play amounts where `bet * cost` is a multiple of 100 (see Games).'
+          required: [ante, wall, bonus, storm, balcony, lastflight]
+          properties:
+            ante: { type: integer, minimum: 1 }
+            wall: { type: integer, minimum: 1 }
+            bonus: { type: integer, minimum: 1 }
+            storm: { type: integer, minimum: 1 }
+            balcony: { type: integer, minimum: 1 }
+            lastflight: { type: integer, minimum: 1 }
+    ClimbScript:
+      type: object
+      description: |
+        One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
+        amount. Cells are `column * 4 + row` on the 5 by 4 board, row 0 at the top and row 3 at the bottom. A `base`,
+        `ante` or `wall` round has one base board for the spin and one more for each row the Prince climbed onto; a
+        bought round (`bonus`, `storm`, `balcony`, `lastflight`) has none. The Tower plays when the Prince climbed off
+        the top row, or at once in a bought round; the Rescue plays when the Tower reached the Window. A round that
+        reaches `cap` ends on that board.
+      required: [mode, base, startStorey, tower, rescue, win, baseWin, towerWin, rescueWin, triggered, window, capped]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        base:
+          type: array
+          description: The base boards in order, at most 4; empty for a bought round.
+          maxItems: 4
+          items: { $ref: '#/components/schemas/ClimbBaseSpin' }
+        startStorey:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 11
+          description: 'The storey the Tower started at; `null` when it did not play.'
+        tower:
+          type: array
+          description: "The Tower's spins, in order; empty when it did not play."
+          items: { $ref: '#/components/schemas/ClimbTowerSpin' }
+        rescue:
+          type: array
+          description: "The Rescue's spins, in order, at most `rescueSpins`; empty when the Window was not reached."
+          maxItems: 10
+          items: { $ref: '#/components/schemas/ClimbRescueSpin' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: '`baseWin + towerWin + rescueWin`, at most `cap`.' }
+        baseWin: { type: integer, minimum: 0, description: "The base boards' wins added together; 0 for a bought round." }
+        towerWin: { type: integer, minimum: 0, description: "The Tower's spins' wins added together, without the Rescue." }
+        rescueWin: { type: integer, minimum: 0, description: "The Rescue's spins' wins added together." }
+        triggered: { type: boolean, description: "The Tower played: the Prince climbed off the top row, or a bought round." }
+        window: { type: boolean, description: "The Tower reached the Window and the Rescue played." }
+        capped: { type: boolean, description: "The round reached `cap`." }
+    ClimbLineWin:
+      type: object
+      description: "One line's win: the run, from the first reel, of the symbol on its first reel, the Prince standing in for it."
+      required: [line, symbol, length, cells, win, viaPrince]
+      properties:
+        line: { type: integer, minimum: 0, description: Index into `lines`. }
+        symbol: { type: integer, minimum: 0, maximum: 8 }
+        length: { type: integer, minimum: 3, maximum: 5, description: How many of a kind. }
+        cells:
+          type: array
+          description: The cells counted, one a reel from the first.
+          minItems: 3
+          maxItems: 5
+          items: { type: integer, minimum: 0, maximum: 19 }
+        win: { type: integer, minimum: 10, description: "`pays[symbol][length - 3]` times the spin's multiplier (1 on a base board), before `cap`." }
+        viaPrince: { type: boolean, description: "The win passes through the Prince: his cell is among `cells`." }
+    ClimbBoard:
+      type: object
+      description: One board as it landed, the Prince and the Rope in place, and its line wins.
+      required: [grid, wins]
+      properties:
+        grid:
+          type: array
+          description: The symbol ids, by cell.
+          minItems: 20
+          maxItems: 20
+          items: { type: integer, minimum: 0, maximum: 10 }
+        wins:
+          type: array
+          description: The line wins, in line order; at most one a line.
+          items: { $ref: '#/components/schemas/ClimbLineWin' }
+    ClimbBaseSpin:
+      description: One board of the base part, the spin and then one for each row the Prince climbed onto.
+      allOf:
+        - $ref: '#/components/schemas/ClimbBoard'
+        - type: object
+          required: [prince, win, climbed, total, capped]
+          properties:
+            prince:
+              type: [integer, 'null']
+              minimum: 4
+              maximum: 11
+              description: "The Prince's cell on this board, on the second or third reel: row 3 on the spin, one row higher on each board after it. `null` when he did not land."
+            win: { type: integer, minimum: 0, description: "The board's line wins added together, at most what is left under `cap`." }
+            climbed: { type: boolean, description: "A win passed through the Prince and he climbs: the next board has him one row up, or, from row 0, the Tower starts. `false` on a board that reached `cap`." }
+            total: { type: integer, minimum: 0, description: "The base part's win so far." }
+            capped: { type: boolean, description: "This board reached `cap`; the round ends with it." }
+    ClimbTowerSpin:
+      description: One spin of the Tower. The Prince stands on cell 10 (the middle reel, row 2); the Rope lands on cell 8 or 9, above him.
+      allOf:
+        - $ref: '#/components/schemas/ClimbBoard'
+        - type: object
+          required: [storey, grips, multiplier, rope, lifted, storeyAfter, gripsAfter, win, total, capped]
+          properties:
+            storey: { type: integer, minimum: 0, maximum: 11, description: The storey the spin was played from. }
+            grips: { type: integer, minimum: 1, maximum: 10, description: 'The grips left when the spin was played, this one included.' }
+            multiplier: { type: integer, minimum: 1, description: "What every line win of the spin was multiplied by: `storeyMultipliers[storey]`, doubled in `storm`." }
+            rope:
+              type: [integer, 'null']
+              enum: [8, 9, null]
+              description: "The Rope's cell when it landed, otherwise `null`."
+            lifted: { type: integer, minimum: 0, maximum: 2, description: 'Storeys the Prince was lifted by this spin: 2 for the Rope (1 from storey 11), otherwise 1 for a win through his cell, otherwise 0.' }
+            storeyAfter: { type: integer, minimum: 0, maximum: 12, description: '`storey + lifted`; 12 is the Window.' }
+            gripsAfter: { type: integer, minimum: 0, maximum: 10, description: 'The grips left after the spin: all of them after a lift, one fewer without. The Tower ends at 0.' }
+            win: { type: integer, minimum: 0, description: "This spin's win, at most what is left under `cap`." }
+            total: { type: integer, minimum: 0, description: "The Tower's win so far." }
+            capped: { type: boolean, description: "This spin reached `cap`; the round ends with it." }
+    ClimbRescueSpin:
+      description: One spin of the Rescue. The whole middle reel (cells 8 to 11) is wild and shows the Prince.
+      allOf:
+        - $ref: '#/components/schemas/ClimbBoard'
+        - type: object
+          required: [multiplier, win, total, capped]
+          properties:
+            multiplier: { type: integer, minimum: 1, description: "What every line win of the spin was multiplied by: `rescueMultiplier`." }
+            win: { type: integer, minimum: 0, description: "This spin's win, at most what is left under `cap`." }
+            total: { type: integer, minimum: 0, description: "The Rescue's win so far." }
+            capped: { type: boolean, description: "This spin reached `cap`; the round ends with it." }
     GaltonTables:
       type: object
       description: |
