@@ -122,13 +122,18 @@ info:
       round: at each row it goes left or right, and the slot it lands in (the number of right steps, 0 to `rows`)
       decides the round's `multiplier`, in hundredths of the bet. The multiplier tables (`GaltonGame.tables`, per risk
       and row count, `rows + 1` multipliers each) are in the display model (`/game/open`) and the catalog. There is no
-      `mode`, no play-amount list and no ante or buy: the bet is free-form, but it must be a multiple of 100 minor
-      units at the currency's precision and within the operator's stake limits, otherwise `INVALID_REQUEST`, refused
-      before the `request_id` is claimed. Because of that, the payout, `bet * multiplier / 100`, is always a whole
-      number of minor units and nothing is rounded. Every table of the game returns the same theoretical RTP, `rtp`
-      in the catalog (9900, 99.00%); the largest multiplier is 100000 (1,000x). The wallet bet's `amount` is `bet` and
-      the wallet win's `amount` is the payout. Nothing carries from round to round. On a provably fair operator the
-      round replays from the server seed, the client seed and the nonce.
+      `mode`, no play-amount list and no ante or buy: the bet is free-form: any positive amount within the operator's
+      stake limits, with no grid. The payout is `bet * multiplier / 100`, rounded by the round itself when that is not a
+      whole number of minor units: with `q` that value rounded down and `r` the remainder in hundredths, a whole value
+      (`r` 0) pays `q` and nothing more is drawn; otherwise the round makes one more draw, after the ball's path, and pays
+      `q + 1` with probability `r / 100` and `q` otherwise (a bet of 10 at multiplier 136 is 13.6: it pays 14 six times in
+      ten and 13 otherwise). The expected payout is exactly `bet * multiplier / 100`, so the return is exactly the
+      game's RTP at every bet. A bet whose largest possible payout, `bet * 100000 / 100` rounded up, is above 2^53-1 is
+      `INVALID_REQUEST`, refused before the `request_id` is claimed. Every table of the game returns the same theoretical
+      RTP, `rtp` in the catalog (9900, 99.00%); the largest multiplier is 100000 (1,000x). The wallet bet's `amount` is
+      `bet` and the wallet win's `amount` is the payout. Nothing carries from round to round. On a provably fair operator
+      the round replays from the server seed, the client seed and the nonce; a round has one draw or two, and the
+      rounding draw is one of them.
 
       Pay-anywhere: nothing carries from round to round. A spin pays wherever enough of one symbol lands on its 6 by
       5 board, and its wins tumble out: they go, the rest fall, new symbols drop in, and the board pays again; a spin
@@ -880,7 +885,7 @@ paths:
         it, the game client does. The response carries the launch's `lobby_url` (the target of the game's home button)
         and the currency's `currency_symbol` when Polarkast has configured one.
         A galton game carries its display model (`game`, with the multiplier tables) and the operator's `stake_limits`, but
-        no `bets` or `bet`: its bet is free-form (see Games).
+        no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
         For a hold-and-win, pay-anywhere, canals, offers, starbind or folds game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits; a hold-and-win game also
@@ -1255,13 +1260,13 @@ paths:
         `script`: the base spin (none for a bought round) and the Kaleidoscope's free spins, each with the board as
         drawn, the mirrors that landed, the fold and the board it shows, and the win split (`baseWin`, `freeWin`).
         `force_outcome` is not available (`INVALID_REQUEST`).
-        Galton games: `bet` is any multiple of 100 minor units within the stake limits, `rows` is an integer from 8 to
-        16 and `risk` is `low`, `medium` or `high`; all three are required. A bet that is not a multiple of 100, a
-        `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
+        Galton games: `bet` is any positive amount within the stake limits, `rows` is an integer from 8 to
+        16 and `risk` is `low`, `medium` or `high`; all three are required. A bet whose largest possible
+        payout, `bet * 100000 / 100` rounded up, is above 2^53-1, a `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
         `INVALID_REQUEST`, refused before a new `request_id` is taken. The same `request_id` with another `bet`, `rows`
         or `risk` is `TRANSACTION_MISMATCH`. The wallet bet is `bet`, the stake limits apply to it, and the round is
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
-        `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`. On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
+        `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
         `ante` in any other game, `buy` in a weighted, starbind or folds game, `starfall`, `bright` or `totality` outside
         starbind games, and `polish`, `deep` or `rose` outside folds games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
@@ -1787,7 +1792,7 @@ components:
         bet: { $ref: '#/components/schemas/PositiveAmount' }
         path: { type: integer, minimum: 0, description: "The ball's path as bits, as in `GaltonScript`." }
         slot: { type: integer, minimum: 0, maximum: 16, description: 'The number of right steps, 0 to `rows`.' }
-        multiplier: { type: integer, minimum: 0, description: "The round's multiplier, in hundredths of the bet. The payout is `bet * multiplier / 100`." }
+        multiplier: { type: integer, minimum: 0, description: "The round's multiplier, in hundredths of the bet. The wallet win's `amount` is the payout: `bet * multiplier / 100`, exactly that when whole, otherwise rounded down or up by the round's rounding draw (see Games)." }
     StarbindRound:
       type: object
       description: Starbind rounds only; absent for other games.
@@ -2044,7 +2049,7 @@ components:
         request_id: { type: string, description: 'Idempotency key, unique per game session.' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The stake of a weighted round and of a galton round (a multiple of 100 minor units); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind or folds round, which debits its `cost`.
+          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind or folds round, which debits its `cost`.
         mode:
           $ref: '#/components/schemas/RoundMode'
           description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals and offers games; `bonus` for canals, offers, starbind and folds games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `polish`, `deep` and `rose` for folds games only.
@@ -2198,7 +2203,7 @@ components:
         bet: { $ref: '#/components/schemas/PositiveAmount' }
         payout:
           $ref: '#/components/schemas/Amount'
-          description: The amount credited by the wallet win, `bet * script.multiplier / 100`; always exact.
+          description: "The amount credited by the wallet win: `bet * script.multiplier / 100` when that is whole, otherwise rounded down or up by the round's rounding draw (see Games). Its expected value is exactly `bet * script.multiplier / 100`."
         balance: { $ref: '#/components/schemas/Amount' }
         nonce:
           type: integer
@@ -3265,7 +3270,7 @@ components:
       type: object
       description: |
         Galton only. What the client draws and explains, without the engine: the multiplier tables. It holds no
-        weights or odds; the game's RTP is `rtp` in the catalog. The bet is free-form (a multiple of 100 minor units
+        weights or odds; the game's RTP is `rtp` in the catalog. The bet is free-form (any positive amount
         within `stake_limits`), so `/game/open` has no `bets`.
       required: [kind, id, version, name, tables]
       properties:
