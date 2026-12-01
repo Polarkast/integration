@@ -22,6 +22,7 @@
 - [rivermeet.md](rivermeet.md): the game Rivermeet: what your wallet sees, play amounts, the ante, the four bought modes, fun mode.
 - [bloom-or-bust.md](bloom-or-bust.md): the game Bloom or Bust: what your wallet sees, play amounts, the ante, the two started Manias, fun mode.
 - [starbinder.md](starbinder.md): the game Starbinder: what your wallet sees, play amounts, Starfall, the bought Eclipse modes, fun mode.
+- [glassfold.md](glassfold.md): the game Glassfold: what your wallet sees, play amounts, the Polished Spin, the four ways into the Kaleidoscope, fun mode.
 - [openapi.yaml](openapi.yaml): the spec. Consult it for every field, range and status.
 - [skills/integrate/SKILL.md](skills/integrate/SKILL.md): the same procedure as a skill.
 
