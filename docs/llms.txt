@@ -21,6 +21,7 @@
 - [nova-forge.md](nova-forge.md): the game Nova Forge: what your wallet sees, play amounts, the ante, bought rounds, fun mode.
 - [rivermeet.md](rivermeet.md): the game Rivermeet: what your wallet sees, play amounts, the ante, the four bought modes, fun mode.
 - [bloom-or-bust.md](bloom-or-bust.md): the game Bloom or Bust: what your wallet sees, play amounts, the ante, the two started Manias, fun mode.
+- [galton.md](galton.md): Quincunx (`galton-99`): what your wallet sees, free-form bets in multiples of 100 minor units, rows and risk, fun mode.
 - [starbinder.md](starbinder.md): the game Starbinder: what your wallet sees, play amounts, Starfall, the bought Eclipse modes, fun mode.
 - [glassfold.md](glassfold.md): the game Glassfold: what your wallet sees, play amounts, the Polished Spin, the four ways into the Kaleidoscope, fun mode.
 - [openapi.yaml](openapi.yaml): the spec. Consult it for every field, range and status.
