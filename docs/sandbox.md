@@ -70,7 +70,7 @@ curl -s https://sandbox.polarkast.tech/game/round -H 'Content-Type: application/
 Check: your wallet received a `bet` and then a signed `rollback` naming it, and its balance is unchanged. The rollback shows in the client area's live feed, and Get started's rollback step is done. Get started reaches 7 / 7 once a passing conformance run from the client area (not only the CLI) is stored too ([conformance.md](conformance.md)).
 
 ## 6. Play 4 Star Dragons
-Launch `four-star-dragons` as in step 4 with `"game_id":"four-star-dragons"` and open `game_url` in a browser: that is the real game, playing against your wallet. Without a browser, `/game/open` also returns the play amounts (`bets`), the opening play amount (`bet`) and the player's pots; then play a base round and a bought round (there is no `force_outcome` for this game):
+Launch `four-star-dragons` as in step 4 with `"game_id":"four-star-dragons"` and open `game_url` in a browser: that is the real game, playing against your wallet. Without a browser, `/game/open` also returns the play amounts (`bets`) and the opening play amount (`bet`); then play a base round and a bought round (there is no `force_outcome` for this game):
 
 ```sh
 curl -s https://sandbox.polarkast.tech/game/round -H 'Content-Type: application/json' \
@@ -80,7 +80,7 @@ curl -s https://sandbox.polarkast.tech/game/round -H 'Content-Type: application/
 # -> {"round_id":"...","mode":"buy","bet":...,"cost":...,"payout":...,"balance":...,"script":{...}}
 ```
 
-Check: after each round, your wallet's balance changed by exactly `-cost + payout`. Two base rounds at one play amount carry the pots: the second round's `script.potsBefore` equals the first one's `script.potsAfter`. Details: [four-star-dragons.md](four-star-dragons.md).
+Check: after each round, your wallet's balance changed by exactly `-cost + payout`. Every base round starts from empty pots: its `script.potsBefore` is `[0,0,0,0]`. Details: [four-star-dragons.md](four-star-dragons.md).
 
 ## What stays human
 - Enabling games, currencies and stake limits, suspending or resuming your operator (through your Polarkast contact).
