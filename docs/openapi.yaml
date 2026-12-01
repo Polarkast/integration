@@ -91,18 +91,18 @@ info:
       at `cap`, in the trade or in a bubble, wins exactly `cap` and ends the round. A round never pays more than
       `cap`.
 
-    - Folds (`glassfold`): the same play amount and `base` round, with five more modes instead of `buy`. `polish` is
-      a base round with at least one mirror, costing `bet * costs.polish / 100`; `bonus`, `deep`, `grand` and `rose`
+    - Folds (`foldline`): the same play amount and `base` round, with five more modes instead of `buy`. `charged` is
+      a base round with at least one mirror, costing `bet * costs.charged / 100`; `bonus`, `deep`, `grand` and `singularity`
       start the feature, the Kaleidoscope, at once and cost `bet * costs.bonus / 100` and so on. Every mode but
       `base` is offered only at play amounts where that cost is a whole number of minor units (`bet * costs.<mode>` a
-      multiple of 100; with Glassfold's costs: `polish` at multiples of 100, `deep` at multiples of 2, `grand` at
-      multiples of 5, `bonus` and `rose` at any play amount), so that the round's return is the game's at every play
+      multiple of 100; with Foldline's costs: `charged` at multiples of 100, `deep` at multiples of 2, `grand` at
+      multiples of 5, `bonus` and `singularity` at any play amount), so that the round's return is the game's at every play
       amount; a round in another mode at any other play amount is `INVALID_REQUEST`. `costs` is in the game's display
       model (`/game/open`), in hundredths of the play amount, and the same rules apply as for the games above: the
       wallet bet's `amount` is the round's cost, the stake limits apply to it, the win is a whole number of hundredths
       of the play amount (`script.win`, a multiple of 10) never above `cap`, and the wallet win's `amount` is
-      `floor(bet * script.win / 100)`. `buy` and `ante` in a folds game are `INVALID_REQUEST`, as are `polish`, `deep`
-      and `rose` in any other game.
+      `floor(bet * script.win / 100)`. `buy` and `ante` in a folds game are `INVALID_REQUEST`, as are `charged`, `deep`
+      and `singularity` in any other game.
 
       Folds: nothing carries from round to round. The board is 6 by 6, and 8 or more of one glass anywhere on it win
       by their count (8 to 9, 10 to 11, 12 to 15, 16 to 23, 24 to 35); a spin is paid once, with no tumbles. A spin
@@ -113,7 +113,7 @@ info:
       holding `startMirrors` mirror. A mirror that lands in the Kaleidoscope stays for the rest of the round and adds
       `mirrorSpins` spins; each mirror held past the third adds 1 to the Lustre multiplier, which multiplies every
       win of the spin; a Kaleidoscope plays at most `maxFreeSpins` free spins. `bonus` is the Kaleidoscope as
-      triggered; `deep` opens holding two mirrors and plays `deepSpins`; `grand` opens holding two and `rose` three.
+      triggered; `deep` opens holding two mirrors and plays `deepSpins`; `grand` opens holding two and `singularity` three.
       All 36 cells showing one glass is One Glass: the round pays `cap` at once and ends. A round never pays more
       than `cap`.
 
@@ -606,7 +606,7 @@ paths:
                 folds:
                   value:
                     round_id: 9d4b6f20-3e71-4c8a-b5d2-7a1e0c9f3b64
-                    game_id: glassfold
+                    game_id: foldline
                     round_url: 'https://play.polarkast.example/rounds/rt_2f8a4c6e0b1d43759e3a5c7f9b1d3e50'
                     expires_at: '2026-01-15T10:15:00.000Z'
                     transactions:
@@ -1133,16 +1133,16 @@ paths:
                   value:
                     game_session_id: 5c1f8e37-2a94-4d60-b7e3-9f0a6d2c4b81
                     player_id: player-42
-                    game_id: glassfold
+                    game_id: foldline
                     currency: EUR
                     precision: 2
                     balance: 100000
                     currency_symbol: '€'
                     game:
-                      id: 'glassfold'
+                      id: 'foldline'
                       version: 1
                       kind: 'folds'
-                      name: 'Glassfold'
+                      name: 'Foldline'
                       symbols: [{"id": 0, "key": "cobalt", "name": "Cobalt bead"}, {"id": 1, "key": "emerald", "name": "Emerald bead"}, {"id": 2, "key": "amber", "name": "Amber bead"}, {"id": 3, "key": "amethyst", "name": "Amethyst bead"}, {"id": 4, "key": "ruby", "name": "Ruby bead"}, {"id": 5, "key": "goblet", "name": "Goblet"}, {"id": 6, "key": "flask", "name": "Perfume flask"}, {"id": 7, "key": "chandelier", "name": "Chandelier"}, {"id": 8, "key": "horse", "name": "Glass horse"}]
                       pays: [[30, 50, 130, 430, 2200], [30, 50, 130, 430, 2200], [30, 70, 170, 520, 2600], [40, 90, 220, 700, 3500], [40, 90, 220, 700, 3500], [70, 140, 350, 1200, 6000], [90, 170, 430, 1550, 7800], [100, 240, 600, 2250, 11300], [140, 350, 870, 3500, 17500]]
                       freeSpins: 8
@@ -1150,7 +1150,7 @@ paths:
                       startMirrors: 1
                       mirrorSpins: 1
                       cap: 2500000
-                      costs: {"polish": 319, "bonus": 10000, "deep": 8550, "grand": 17120, "rose": 50000}
+                      costs: {"charged": 319, "bonus": 10000, "deep": 8550, "grand": 17120, "singularity": 50000}
                       maxFreeSpins: 100
                     bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
                     bet: 100
@@ -1217,7 +1217,7 @@ paths:
         with its stars, hull, wild cells, Sky multiplier and line wins, and the win split (`baseWin`, `freeWin`).
         `force_outcome` is not available (`INVALID_REQUEST`).
         Folds games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is
-        `base` (the default), `polish`, `bonus`, `deep`, `grand` or `rose` (the last five only at play amounts where
+        `base` (the default), `charged`, `bonus`, `deep`, `grand` or `singularity` (the last five only at play amounts where
         the cost is a whole number of minor units, otherwise `INVALID_REQUEST`); the wallet bet is the round's `cost`
         (see Games), and the stake limits apply to it. Nothing is kept between rounds. The response carries the round's
         `script`: the base spin (none for a bought round) and the Kaleidoscope's free spins, each with the board as
@@ -1231,7 +1231,7 @@ paths:
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
         `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
         `ante` in any other game, `buy` in a weighted, starbind or folds game, `starfall`, `bright` or `totality` outside
-        starbind games, and `polish`, `deep` or `rose` outside folds games are `INVALID_REQUEST`.
+        starbind games, and `charged`, `deep` or `singularity` outside folds games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
         rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -1256,7 +1256,7 @@ paths:
               offers_grand: { value: { game_session_id: b4d8f2a6-5e1c-4a39-9c70-d3e6a8b1f592, request_id: r6, bet: 100, mode: grand } }
               galton: { value: { game_session_id: c5e9a3b7-6f2d-4b18-8a40-e1d7c9b3f604, request_id: r10, bet: 500, rows: 16, risk: high } }
               eclipse: { value: { game_session_id: 9a4c1e72-5d3b-4f80-b2e6-1c7d0f9a3e58, request_id: r9, bet: 100, mode: bonus } }
-              folds_rose: { value: { game_session_id: 5c1f8e37-2a94-4d60-b7e3-9f0a6d2c4b81, request_id: r8, bet: 100, mode: rose } }
+              folds_singularity: { value: { game_session_id: 5c1f8e37-2a94-4d60-b7e3-9f0a6d2c4b81, request_id: r8, bet: 100, mode: singularity } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -2000,7 +2000,7 @@ components:
           description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind or folds round, which debits its `cost`.
         mode:
           $ref: '#/components/schemas/RoundMode'
-          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals and offers games; `bonus` for canals, offers, starbind and folds games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `polish`, `deep` and `rose` for folds games only.
+          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals and offers games; `bonus` for canals, offers, starbind and folds games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged`, `deep` and `singularity` for folds games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -2179,8 +2179,8 @@ components:
         multiplier: { type: integer, minimum: 0, maximum: 100000, description: "The table's multiplier for `slot`, in hundredths of the bet." }
     RoundMode:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, polish, deep, rose]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals and offers games; `bonus` in canals, offers, starbind and folds games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `polish`, `deep` and `rose` in folds games (see Games).'
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity]
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals and offers games; `bonus` in canals, offers, starbind and folds games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged`, `deep` and `singularity` in folds games (see Games).'
     Pots:
       type: array
       description: The four pots' counts, in the order of the display model's `pots`; each from 0 to `potSize`, and a pot at `potSize` is full.
@@ -3088,22 +3088,22 @@ components:
           minItems: 9
           maxItems: 9
           items: { type: array, minItems: 5, maxItems: 5, items: { type: integer, minimum: 10, multipleOf: 10 } }
-        freeSpins: { type: integer, minimum: 1, description: 'The spins the Kaleidoscope opens with, triggered or in `bonus`, `grand` and `rose`.' }
+        freeSpins: { type: integer, minimum: 1, description: 'The spins the Kaleidoscope opens with, triggered or in `bonus`, `grand` and `singularity`.' }
         deepSpins: { type: integer, minimum: 1, description: 'The spins it opens with in `deep`.' }
-        startMirrors: { type: integer, minimum: 0, maximum: 3, description: 'The mirrors it opens holding, triggered or in `bonus`; `deep` and `grand` open holding 2 and `rose` 3.' }
+        startMirrors: { type: integer, minimum: 0, maximum: 3, description: 'The mirrors it opens holding, triggered or in `bonus`; `deep` and `grand` open holding 2 and `singularity` 3.' }
         mirrorSpins: { type: integer, minimum: 0, description: 'Spins each mirror that lands in the Kaleidoscope adds.' }
         maxFreeSpins: { type: integer, minimum: 1, description: 'The most free spins one Kaleidoscope plays (100); a mirror adds no more than this leaves.' }
         cap: { type: integer, minimum: 10, multipleOf: 10, description: 'The most one round pays, base spin and Kaleidoscope together; what One Glass pays.' }
         costs:
           type: object
           description: 'What each mode but `base` (100) costs. A mode is offered only at play amounts where `bet * cost` is a multiple of 100 (see Games).'
-          required: [polish, bonus, deep, grand, rose]
+          required: [charged, bonus, deep, grand, singularity]
           properties:
-            polish: { type: integer, minimum: 1 }
+            charged: { type: integer, minimum: 1 }
             bonus: { type: integer, minimum: 1 }
             deep: { type: integer, minimum: 1 }
             grand: { type: integer, minimum: 1 }
-            rose: { type: integer, minimum: 1 }
+            singularity: { type: integer, minimum: 1 }
     FoldsScript:
       type: object
       description: |
@@ -3152,7 +3152,7 @@ components:
             properties:
               column: { type: integer, enum: [1, 3, 5], description: 'The second, fourth or sixth reel.' }
               row: { type: integer, minimum: 0, maximum: 5 }
-        toppedUp: { type: boolean, description: 'Always `false`: kept for clients written before `polish` drew its mirror with the others.' }
+        toppedUp: { type: boolean, description: 'Always `false`: kept for clients written before `charged` drew its mirror with the others.' }
         mirrors: { type: integer, minimum: 0, description: 'The mirrors held on this spin, those that landed on it included.' }
         fold: { type: integer, minimum: 0, maximum: 3, description: '`min(mirrors, 3)`: 0 as drawn, 1 twofold, 2 fourfold, 3 eightfold.' }
         grid:
@@ -3174,7 +3174,7 @@ components:
               win: { type: integer, minimum: 10, description: "The glass's pay for its count, times `lustre`." }
         oneGlass: { type: boolean, description: "All 36 cells of `grid` are one glass." }
     FoldsBaseSpin:
-      description: The base spin of a base or polish round.
+      description: The base spin of a base or charged round.
       allOf:
         - $ref: '#/components/schemas/FoldsSpin'
         - type: object
