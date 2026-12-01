@@ -96,8 +96,10 @@ info:
       start the feature, the Kaleidoscope, at once and cost `bet * costs.bonus / 100` and so on. Every mode but
       `base` is offered only at play amounts where that cost is a whole number of minor units (`bet * costs.<mode>` a
       multiple of 100; with Foldline's costs: `charged` at multiples of 100, `deep` at multiples of 2, `grand` at
-      multiples of 5, `bonus` and `singularity` at any play amount), so that the round's return is the game's at every play
-      amount; a round in another mode at any other play amount is `INVALID_REQUEST`. `costs` is in the game's display
+      multiples of 5, `bonus` and `singularity` at any play amount), so that the debit is never rounded; a round in
+      another mode at any other play amount is `INVALID_REQUEST`. The payout is rounded down to a whole minor unit:
+      `script.win` is a multiple of 10, so the payout is exact at play amounts that are multiples of 10 and can be up
+      to one minor unit lower at others, where the return is that much below the game sheet's. `costs` is in the game's display
       model (`/game/open`), in hundredths of the play amount, and the same rules apply as for the games above: the
       wallet bet's `amount` is the round's cost, the stake limits apply to it, the win is a whole number of hundredths
       of the play amount (`script.win`, a multiple of 10) never above `cap`, and the wallet win's `amount` is
@@ -1999,7 +2001,7 @@ components:
           $ref: '#/components/schemas/PositiveAmount'
           description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind or folds round, which debits its `cost`.
         mode:
-          $ref: '#/components/schemas/RoundMode'
+          $ref: '#/components/schemas/RoundModeRequest'
           description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals and offers games; `bonus` for canals, offers, starbind and folds games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged`, `deep` and `singularity` for folds games only.
         force_outcome:
           type: integer
@@ -2180,7 +2182,11 @@ components:
     RoundMode:
       type: string
       enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals and offers games; `bonus` in canals, offers, starbind and folds games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged`, `deep` and `singularity` in folds games (see Games).'
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals and offers games; `bonus` in canals, offers, starbind and folds games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged`, `deep` and `singularity` in folds games (see Games). Until Foldline was renamed, `charged` was `polish` and `singularity` was `rose`: a round request may still send the old spelling (a retry of a request made before the rename is sent as it was), and it is the same mode; responses always use the names of the enum.'
+    RoundModeRequest:
+      type: string
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, polish, rose]
+      description: A round request's mode, a `RoundMode`. `polish` and `rose` are the former spellings of `charged` and `singularity` and mean the same in any round request; they are kept so that a request made before Foldline was renamed can be retried as it was sent. Clients send `charged` and `singularity`.
     Pots:
       type: array
       description: The four pots' counts, in the order of the display model's `pots`; each from 0 to `potSize`, and a pot at `potSize` is full.
