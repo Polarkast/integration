@@ -7,9 +7,9 @@ A gold truck hangs over a cliff. The board is its bed, 6 reels by 4 rows: reels 
 
 Gold lands as bars, stacks and pallets. Over the drop it is wild; over the road it pays nothing. The lean is the gold's weight over the drop minus its weight over the road. Each notch of the lean, 0 to 11, is a multiplier on that spin's wins and awards nothing by itself.
 
-A spin that ends at notch 6 or more starts the bonus. Gold stays where it is, and everything else is drawn again each spin. The bonus ends when the first of these happens:
-- The lean reaches 12 and the truck goes over.
-- The cliff side is full of gold. This is the Hold, and it wins the limit.
+A spin that ends at notch 6 or more starts the bonus. Gold stays where it is, and everything else is drawn again each spin. The bonus ends with the spin on which the first of these is true:
+- The lean is 12 or more and the truck goes over.
+- The cliff side is full of gold, and the lean is still under 12. This is the Hold, and it wins the limit.
 - The spin limit is reached (spec: `LeanGame.maxSpins`) and the truck is winched back.
 
 All wins are kept, however the bonus ends. One round wins at most 25,000 times the play amount in total, and ends when it gets there.
@@ -35,15 +35,7 @@ A play amount that could win more than a wallet call can carry is `INVALID_REQUE
 The game offers the minimum of your `stake_limits`, then steps of 1, 2 and 5 up to their maximum (spec: `GameOpenResponse.bets`). Ask your Polarkast contact to set them.
 
 ## Launch and rounds
-Launch it like any game ([launch.md](launch.md)). The page that `game_url` opens comes with the game's client, which is not released yet: until then, play the game over the API as in the check below. For a session that makes no wallet call, launch with `"mode": "fun"` (launch.md, Fun mode): it plays the same game. `POST /v1/round` describes each round in `lean`: mode, play amount, cost and the win split between the base spin, the bonus spins and the Hold ([rounds.md](rounds.md)).
+Launch it like any game ([launch.md](launch.md)); `game_url` serves the game, which talks only to Polarkast. For a session that makes no wallet call, in your lobby, launch with `"mode": "fun"` (launch.md, Fun mode): it plays the same game. `POST /v1/round` describes each round in `lean`: mode, play amount, cost and the win split between the base spin, the bonus spins and the Hold ([rounds.md](rounds.md)).
 
 ## Check
-In the sandbox, launch it for your test player and open the session with the `t` of `game_url`, as in [sandbox.md](sandbox.md), steps 4 and 5. `/game/open` answers the play amounts (`bets`) and the prices (`game.costs`). Play a `base`, an `ante` and a `brink` round, each with a new `request_id`:
-
-```sh
-curl -s https://sandbox.polarkast.tech/game/round -H 'Content-Type: application/json' \
-  -d '{"game_session_id":"<id>","request_id":"o1","bet":<bet>,"mode":"brink"}'
-# -> {"round_id":"...","mode":"brink","bet":...,"cost":...,"payout":...,"balance":...,"script":{...}}
-```
-
-Each time your wallet's balance changes by exactly `-cost + payout`. Look each one up with `POST /v1/round`: its `lean.cost` is the amount your wallet was debited, and the three parts of `lean.win_x100` add up to `script.win`.
+In the sandbox, launch it for your test player, open `game_url` in a browser and play a Drive, a Heavy load and an On the brink round: each time your wallet's balance changes by exactly `-cost + payout`. Look each one up with `POST /v1/round`: its `lean.cost` is the amount your wallet was debited, and the three parts of `lean.win_x100` add up to the round's win.
