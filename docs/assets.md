@@ -19,6 +19,7 @@ With the catalog, about once a day. A file's URL is named by its content and nev
 ## Using it
 - Orientation: compare `width` and `height`. Pick the first entry of a role whose shape fits the slot, for example a landscape `key_art` for a desktop hero and a portrait one for mobile.
 - Put `alt` on every image you show, and give a clip's `alt` to its player as a label.
+- An image's words are in its `alt`: art whose `alt` names the game already shows its name, so don't lay the `logo` over it.
 - Play `loop` clips muted, looping and inline (`<video muted loop playsinline autoplay>`), with an image of the same scene as the poster.
 - The words and art present the game; keep the game's name as written.
 
