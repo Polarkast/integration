@@ -30,6 +30,7 @@
 - [paddle-up.md](paddle-up.md): the game Paddle Up: what your wallet sees, play amounts, the five modes, the lot cards, the Auction and Record Night, fun mode.
 - [ringshot.md](ringshot.md): the game Ringshot: what your wallet sees, play amounts, the four modes, the ball, its spots and the rings, The Game and the Fifth Sun, fun mode.
 - [under-the-ice.md](under-the-ice.md): the game Under the Ice: what your wallet sees, play amounts, the six modes, the light, Open Water and the Rising, fun mode.
+- [sign-war.md](sign-war.md): the game Sign War: what your wallet sees, play amounts, the five modes, the takeover, the surge, the Blackout and the whole street, fun mode.
 - [openapi.yaml](openapi.yaml): the spec. Consult it for every field, range and status.
 - [skills/integrate/SKILL.md](skills/integrate/SKILL.md): the same procedure as a skill.
 

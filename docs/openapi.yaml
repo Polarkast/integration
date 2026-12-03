@@ -20,7 +20,7 @@ info:
       is written down and so a round can be played without the client, for example in the sandbox.
 
     ## Games
-    Every `game_id` belongs to one of fourteen families.
+    Every `game_id` belongs to one of fifteen families.
     - Weighted (`stub`, the sandbox's test game): a bet, then one outcome from the game's table.
     - Hold-and-win (`four-star-dragons`) and pay-anywhere (`nova-forge`): the player picks a play amount (`bet`) from
       the session's `bets` and a round `mode`. A `base` round costs the play amount. A `buy` round starts the game's
@@ -51,7 +51,7 @@ info:
       the stake limits apply to it, the win is a whole number of hundredths of the play amount (`script.win`) never
       above `cap`, and the wallet win's `amount` is `floor(bet * script.win / 100)`. `buy` in a canals game is
       `INVALID_REQUEST`, as are `torrent`, `canal` and `flood` in any other game and `bonus` in a game that is not a canals,
-      offers, starbind, folds, climb, lean, merge, auction, court or ice game.
+      offers, starbind, folds, climb, lean, merge, auction, court, ice or rivals game.
 
       Canals: nothing carries from round to round. The board is 7 by 7. Five or more of one paying symbol touching
       side to side are a cluster; it pays by its size, clears, and the symbols above fall and new ones drop in, until
@@ -330,6 +330,52 @@ info:
       `cap`: the count that brings its total there is the last thing that happens, and the Rising wins at most what is
       left under it.
 
+    - Rivals (`sign-war`): the same play amount and `base` round, with four more modes instead of `buy`. `ante` is a base
+      round with a surge more often, costing `bet * costs.ante / 100`; `bonus`, `fuses` and `half` play the Blackout at once
+      and cost `bet * costs.bonus / 100` and so on. Every mode but `base` is offered only at play amounts where that cost is
+      a whole number of minor units (`bet * costs.<mode>` a multiple of 100; with Sign War's costs, whole multiples of the
+      play amount, that is every play amount), so that the debit is never rounded; a round in another mode at any other play
+      amount is `INVALID_REQUEST`. The payout is rounded down to a whole minor unit: `script.win` is a multiple of 10, so the
+      payout is exact at play amounts that are multiples of 10 and can be up to one minor unit lower at others. `costs` is
+      in the game's display model (`/game/open`), in hundredths of the play amount, and the same rules apply as for the games
+      above: the wallet bet's `amount` is the round's cost, the stake limits apply to it, the win is a whole number of
+      hundredths of the play amount (`script.win`) never above `cap`, and the wallet win's `amount` is
+      `floor(bet * script.win / 100)`. `buy` in a rivals game is `INVALID_REQUEST`, as are `fuses` and `half` in any other
+      game. A play amount whose largest possible win, `floor(bet * cap / 100)`, is above the largest amount a wallet call
+      carries (2^53 - 1 minor units) is `INVALID_REQUEST` in every mode, before anything is debited, and as a reward's `bet`.
+
+      Rivals: nothing carries from round to round: the signs called, the surge, the signs held and the fuses are never kept
+      for the player. The board is 5 reels by 5 rows; a cell is `reel * 5 + row`, row 0 at the top. The eight signs, 0 to 7,
+      all win the same: on each of `lines` a run of 3, 4 or 5 of one sign from reel 1 wins `pays[run - 3]`. There is one win
+      table for the whole game, there are no wilds and no scatters, and all eight signs are in the draw of every cell of
+      every board, each with the weight `weight` unless a rule below says otherwise. A normal spin, in this order:
+      1. Two signs are called, one on the left and one on the right. Every pair is equally likely.
+      2. A surge comes on `surge.<mode>` of 10,000 spins, always for the sign on the left: in this spin its weight is
+         `surgeWeight`.
+      3. 25 signs land, and the lines are counted.
+      4. The lead is how many cells more the one called sign has than the other. A lead of `takeover` or more is a takeover:
+         every cell of the sign with fewer turns into the sign with more, and the lines of the whole board are counted again.
+         Both counts are won.
+      5. A lead of `blackout` or more starts the Blackout in the same round: the sign with more is the player's sign, and the
+         other is the first sign it holds.
+
+      The Blackout is a row of matches, with the fuses of `starts.bonus` when a normal spin started it. A match, in this
+      order:
+      1. When no rival stands, one is drawn from the signs that are not held, each equally likely.
+      2. 25 signs land. The rival's weight is `weight + rival[n - 2]` with `n` signs held, the player's own included.
+      3. A held sign lands as itself, and then its cells turn into the player's sign. Only the lines of the player's sign are
+         counted.
+      4. The cells of the player's sign are measured against the rival's. With more, the match is won: the rival's cells turn
+         into the player's sign too, its lines are counted again, both counts are won, and the rival is held. With fewer, a
+         fuse blows and the same rival comes back. Level, the same rival comes back and no fuse blows.
+
+      With all eight signs held, the whole street is the player's: the Blackout ends and wins a prize, `cap` when no fuse has
+      blown, `once` when one has and `street` when more have. The Blackout also ends when its last fuse blows or when it has
+      played `maxMatches` matches, and keeps what it won. `bonus`, `fuses` and `half` are the Blackout alone: the player's
+      sign is drawn from all eight, then signs are drawn from those not held until `starts.<mode>.held` are held, its own
+      included, and the fuses are `starts.<mode>.fuses`. A round never wins more than `cap`: the count that brings its total
+      there is the last thing that happens, and the whole street wins at most what is left under it.
+
     - Quincunx (`galton-99`, family galton): a ball-drop original on a Galton board. A round is one step: the player picks a `bet`, a number of `rows`
       (8 to 16) and a `risk` (`low`, `medium` or `high`), and a ball drops down the board. Its path is drawn with the
       round: at each row it goes left or right, and the slot it lands in (the number of right steps, 0 to `rows`)
@@ -382,8 +428,8 @@ info:
     precision, the games, the number of rounds, the bet of each round and an expiry. The operator chooses the
     `reward_id`; it is unique per operator, and creating the same reward again is safe (see Idempotency).
     - The bet must be a valid stake for every game of the reward, in `GET /v1/games` terms: within the currency's
-      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court or ice game, one of its `bets`; in a
-      climb, lean, merge, auction, court or ice game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
+      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice or rivals game, one of its `bets`; in a
+      climb, lean, merge, auction, court, ice or rivals game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
       when the reward is created; a later change to them does not affect a reward that exists.
     - The player plays the rounds in any of the reward's games, in a session of that player, currency and precision,
       until `expires_at`. `/game/open` lists the session's usable rewards and the game client plays one free round by
@@ -445,6 +491,10 @@ info:
       spins and the two its waking adds), so a client accepts any size. Over 1,000,000 base and ante rounds
       and 200,000 of each bought mode, script included: a base or ante round 0.6 to 0.7 KiB (99% under 1.4 KiB), a bought
       round 4.4 to 6.3 KiB (99% under 8.1 KiB); the largest seen about 10 KiB.
+    - A rivals `/game/round` response is bounded by `maxMatches`: a match is about 0.2 KiB and never more than 2.1 KiB (every
+      line winning in both counts), so under 220 KiB at Sign War's 100 matches. Over 1,000,000 base and ante rounds and
+      200,000 of each bought mode, script included: a base or ante round 0.5 KiB (99% under 0.8 and 2.5 KiB), a bought round
+      2.7 to 4.1 KiB (99% under 5.8 KiB); the largest seen about 7.2 KiB.
     - A pay-anywhere `/game/round` response has no fixed bound short of the game's own (`maxTumbles` a spin,
       `maxFreeSpins` a feature), so a client accepts any size. Over 1,000,000 rounds of each mode, script included: a
       base or ante round 0.5 KiB (99% under 1.1 KiB, the largest seen about 17 KiB), a bought round 6 KiB (99% under
@@ -743,6 +793,11 @@ paths:
         spin, Open Water's spins and the Rising. Its page shows the same, the round's key moments (the blow, all four lit
         cells open, Open Water starting from them or at once, the second claw and the Jaws waking, it breaking free, the
         cap reached) and how to replay it, as for a folds round. Fun rounds are not recorded and are never found.
+        A rivals round has `rivals` instead: its mode, play amount, the amount debited and the win split between the normal
+        spin, the Blackout's matches and the whole street. Its page shows the same, the round's key moments (the surge, the
+        takeover, the Blackout starting from the spin or at once, each sign held, each fuse blown, the whole street, the
+        Blackout reaching its limit of matches, the cap reached) and how to replay it, as for a folds round. Fun rounds are
+        not recorded and are never found.
         A free round (see Free rounds) has `reward_id`, no bet transaction, only its win, and a `cost` of 0.
       parameters:
         - name: X-Operator-Id
@@ -961,6 +1016,20 @@ paths:
                       bet: 100
                       cost: 20000
                       win_x100: {base: 0, rising: 300000, water: 18440}
+                rivals:
+                  value:
+                    round_id: 0b274a9a-cd33-41a6-9a0f-2b132a6a8167
+                    game_id: sign-war
+                    round_url: 'https://play.polarkast.example/rounds/rt_32c5753135d3703683f48c4dd3b98f75'
+                    expires_at: '2026-01-15T10:15:00.000Z'
+                    transactions:
+                      - { transaction_id: 974933d9-4895-4d10-a023-d222f272e786, kind: bet, amount: 25000, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: 7d04efab-3caf-42f2-a958-c065c71fee4b, kind: win, amount: 118600, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
+                    rivals:
+                      mode: half
+                      bet: 100
+                      cost: 25000
+                      win_x100: {blackout: 18600, spin: 0, street: 100000}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -976,7 +1045,7 @@ paths:
         Lists every game Polarkast offers that has an RTP, whether or not it is enabled for this operator, ordered by
         `game_id`. Each RTP variant of a game is its own `game_id` with its own `rtp`. The RTP comes from the game's
         math, the same source its certification uses: a weighted game's from its outcome table, a hold-and-win,
-        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court or ice game's from the verified simulation of each mode, a galton game's from its
+        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice or rivals game's from the verified simulation of each mode, a galton game's from its
         multiplier tables, the same for every table. A game without an RTP is not listed.
         `enabled` says whether this operator can launch the game now. `stakes` has one entry per currency enabled for
         the operator, with the limits `/v1/launch` and `/game/round` apply; a reward's `bet` must be valid in them (see
@@ -1227,11 +1296,11 @@ paths:
         and the currency's `currency_symbol` when Polarkast has configured one.
         A galton game carries its display model (`game`, with the multiplier tables) and the operator's `stake_limits`, but
         no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
-        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court or ice game it also carries what the client needs to draw the game without its
+        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice or rivals game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits.
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
-        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court or ice round in any mode but `base` (and an offers `rare` round) only where
+        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice or rivals round in any mode but `base` (and an offers `rare` round) only where
         its cost is a whole number of minor units (see Games).
         A money session also carries `rewards`: the player's rewards this session can play now (see Free rounds).
       security: []
@@ -1681,6 +1750,41 @@ paths:
                     server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
                     client_seed: polarkast
                     next_nonce: 0
+                rivals:
+                  value:
+                    game_session_id: 1d7c4b90-6e2f-4a85-b3c8-5f9a0e7d2c46
+                    player_id: player-42
+                    game_id: sign-war
+                    currency: EUR
+                    precision: 2
+                    balance: 1000000
+                    currency_symbol: '€'
+                    game:
+                      id: "sign-war"
+                      version: 1
+                      kind: "rivals"
+                      name: "Sign War"
+                      symbols: [{"id": 0, "key": "rooster", "name": "Rooster"}, {"id": 1, "key": "cowboy", "name": "Cowboy"}, {"id": 2, "key": "moon", "name": "Moon"}, {"id": 3, "key": "cactus", "name": "Cactus"}, {"id": 4, "key": "diver", "name": "Diver"}, {"id": 5, "key": "swordfish", "name": "Swordfish"}, {"id": 6, "key": "panther", "name": "Panther"}, {"id": 7, "key": "flamingo", "name": "Flamingo"}]
+                      lines: [[0, 0, 0, 0, 0], [1, 1, 1, 1, 1], [2, 2, 2, 2, 2], [3, 3, 3, 3, 3], [4, 4, 4, 4, 4], [0, 1, 2, 1, 0], [4, 3, 2, 3, 4], [1, 2, 3, 2, 1], [3, 2, 1, 2, 3], [2, 1, 0, 1, 2], [2, 3, 4, 3, 2], [0, 0, 1, 2, 2], [4, 4, 3, 2, 2], [0, 1, 1, 1, 0], [4, 3, 3, 3, 4], [1, 0, 0, 0, 1], [3, 4, 4, 4, 3], [0, 1, 2, 3, 4], [4, 3, 2, 1, 0], [2, 2, 1, 2, 2]]
+                      pays: [50, 250, 500]
+                      weight: 100
+                      surgeWeight: 200
+                      surge: {"ante": 2432, "base": 502}
+                      takeover: 3
+                      blackout: 8
+                      rival: [42, 122, 215, 501, 822, 1326]
+                      street: 100000
+                      once: 250000
+                      cap: 2500000
+                      maxMatches: 100
+                      starts: {"bonus": {"fuses": 3, "held": 2}, "fuses": {"fuses": 5, "held": 2}, "half": {"fuses": 8, "held": 4}}
+                      costs: {"ante": 200, "bonus": 10000, "fuses": 15000, "half": 25000}
+                    bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
+                    bet: 100
+                    stake_limits: { min: 10, max: 1000000 }
+                    server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
+                    client_seed: polarkast
+                    next_nonce: 0
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/InvalidSession' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1788,6 +1892,13 @@ paths:
         normal spin (none for a bought round), how Open Water opened and its spins, each spin with its light, its board,
         what the Jaws and the claws did, its counts, its multiplier and what woke, then how the round ended and the win
         split (`baseWin`, `bonusWin`, `risingWin`). `force_outcome` is not available (`INVALID_REQUEST`).
+        Rivals games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is `base`
+        (the default), `ante`, `bonus`, `fuses` or `half` (the last four only at play amounts where the cost is a whole
+        number of minor units, otherwise `INVALID_REQUEST`); the wallet bet is the round's `cost` (see Games), and the stake
+        limits apply to it. Nothing is kept between rounds. The response carries the round's `script`: the normal spin (none
+        for a bought round) with the signs called, its board, its counts and the takeover, then the Blackout with the signs
+        it started with, its fuses and its matches, then how the round ended and the win split (`spinWin`, `blackoutWin`,
+        `streetWin`). `force_outcome` is not available (`INVALID_REQUEST`).
         Galton games: `bet` is any positive amount within the stake limits, `rows` is an integer from 8 to
         16 and `risk` is `low`, `medium` or `high`; all three are required. A bet whose largest possible
         payout, `bet * 100000 / 100` rounded up, is above 2^53-1, a `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
@@ -1795,11 +1906,11 @@ paths:
         or `risk` is `TRANSACTION_MISMATCH`. The wallet bet is `bet`, the stake limits apply to it, and the round is
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
         `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
-        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court or ice game, `starfall`,
+        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice or rivals game, `starfall`,
         `bright` or `totality` outside starbind games, `charged` or `singularity` outside folds games, `deep`
         outside folds and ice games, `wall`, `storm`, `balcony` or `lastflight` outside climb games, `counter` or `brink`
         outside lean games, `rich` or `loaded` outside merge games, `war` or `prime` outside auction games, `sun` outside
-        court games, and `thin` or `claws` outside ice games are `INVALID_REQUEST`.
+        court games, `thin` or `claws` outside ice games, and `fuses` or `half` outside rivals games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
         rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -1831,6 +1942,7 @@ paths:
               auction_prime: { value: { game_session_id: 2e9b5d14-7c3a-4f81-a6d0-1b8e4c7f3a95, request_id: r14, bet: 100, mode: prime } }
               court_sun: { value: { game_session_id: 7c2e5a18-9b4d-4f03-a6e1-3d8b0c5f7a92, request_id: r15, bet: 100, mode: sun } }
               ice_thin: { value: { game_session_id: 3f8a6d21-0b5e-4c97-9d14-7e2c5a8b1f60, request_id: r16, bet: 100, mode: thin } }
+              rivals_fuses: { value: { game_session_id: 1d7c4b90-6e2f-4a85-b3c8-5f9a0e7d2c46, request_id: r17, bet: 100, mode: fuses } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -2197,6 +2309,76 @@ paths:
                     payout: 2500000
                     balance: 3460000
                     script: {"mode": "deep", "base": null, "opening": {"light": [5, 6, 10, 11], "cracks": [26, 2, 27, 19, 28, 7, 0, 21, 23, 1, 16], "open": [0, 1, 2, 5, 6, 7, 10, 11, 16, 19, 21, 23, 26, 27, 28], "awake": ["secondClaw", "jaws"], "spins": 6, "multiplier": 6}, "bonus": [{"light": [8, 9, 13, 14], "board": [5, 2, 5, 4, 3, 3, 5, 1, 6, 7, 2, 4, 1, 7, 6, 3, 0, 6, 5, 5, 4, 3, 6, 5, 7, 4, 3, 8, 0, 1], "jaws": [{"cell": 1, "symbol": 8}, {"cell": 5, "symbol": 5}, {"cell": 7, "symbol": 5}, {"cell": 10, "symbol": 5}, {"cell": 11, "symbol": 7}, {"cell": 16, "symbol": 6}, {"cell": 21, "symbol": 5}, {"cell": 26, "symbol": 8}, {"cell": 28, "symbol": 5}], "strikes": [[13, 14], [21, 22]], "counts": [{"wins": [{"line": 0, "edge": "left", "symbol": 5, "length": 3, "win": 60}, {"line": 3, "edge": "right", "symbol": 5, "length": 4, "win": 150}, {"line": 9, "edge": "left", "symbol": 5, "length": 3, "win": 60}], "opened": [18], "rose": [{"cell": 0, "symbol": 4}, {"cell": 2, "symbol": 6}, {"cell": 5, "symbol": 6}, {"cell": 6, "symbol": 5}, {"cell": 10, "symbol": 1}, {"cell": 13, "symbol": 5}, {"cell": 14, "symbol": 7}, {"cell": 18, "symbol": 3}, {"cell": 21, "symbol": 8}, {"cell": 22, "symbol": 3}, {"cell": 23, "symbol": 7}, {"cell": 28, "symbol": 7}], "win": 270}], "lit": 2, "multiplier": 7, "woke": [], "left": 5, "open": [0, 1, 2, 5, 6, 7, 10, 11, 13, 14, 16, 18, 19, 21, 22, 23, 26, 27, 28], "win": 1890, "total": 1890, "capped": false}, {"light": [0, 1, 5, 6], "board": [3, 5, 3, 5, 5, 5, 7, 8, 1, 5, 3, 3, 0, 1, 6, 1, 7, 4, 8, 4, 2, 4, 8, 2, 1, 2, 5, 4, 3, 1], "jaws": [{"cell": 0, "symbol": 7}, {"cell": 2, "symbol": 7}, {"cell": 10, "symbol": 8}, {"cell": 11, "symbol": 6}, {"cell": 13, "symbol": 7}, {"cell": 19, "symbol": 8}, {"cell": 21, "symbol": 7}, {"cell": 23, "symbol": 6}, {"cell": 27, "symbol": 7}, {"cell": 28, "symbol": 5}], "strikes": [[13, 14], [17, 18]], "counts": [{"wins": [{"line": 4, "edge": "left", "symbol": 5, "length": 3, "win": 60}, {"line": 12, "edge": "left", "symbol": 5, "length": 4, "win": 150}, {"line": 12, "edge": "right", "symbol": 1, "length": 4, "win": 40}, {"line": 14, "edge": "left", "symbol": 5, "length": 3, "win": 60}], "opened": [3, 4, 9, 24, 29], "rose": [{"cell": 3, "symbol": 3}, {"cell": 4, "symbol": 1}, {"cell": 9, "symbol": 1}, {"cell": 13, "symbol": 8}, {"cell": 14, "symbol": 3}, {"cell": 17, "symbol": 0}, {"cell": 18, "symbol": 3}, {"cell": 24, "symbol": 1}, {"cell": 29, "symbol": 2}], "win": 310}], "lit": 4, "multiplier": 8, "woke": [], "left": 4, "open": [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 16, 17, 18, 19, 21, 22, 23, 24, 26, 27, 28, 29], "win": 2480, "total": 4370, "capped": false}, {"light": [5, 6, 10, 11], "board": [6, 7, 1, 7, 4, 0, 3, 5, 0, 4, 5, 0, 5, 5, 0, 7, 8, 1, 0, 0, 7, 7, 6, 3, 2, 7, 4, 5, 6, 6], "jaws": [{"cell": 2, "symbol": 5}, {"cell": 4, "symbol": 6}, {"cell": 5, "symbol": 5}, {"cell": 6, "symbol": 5}, {"cell": 9, "symbol": 5}, {"cell": 11, "symbol": 7}, {"cell": 14, "symbol": 7}, {"cell": 17, "symbol": 6}, {"cell": 18, "symbol": 6}, {"cell": 19, "symbol": 7}, {"cell": 23, "symbol": 7}, {"cell": 24, "symbol": 5}, {"cell": 26, "symbol": 7}], "strikes": [[7, 8], [18, 19]], "counts": [{"wins": [{"line": 0, "edge": "right", "symbol": 7, "length": 3, "win": 120}, {"line": 2, "edge": "left", "symbol": 5, "length": 3, "win": 60}, {"line": 8, "edge": "left", "symbol": 7, "length": 3, "win": 120}, {"line": 9, "edge": "left", "symbol": 5, "length": 3, "win": 60}, {"line": 13, "edge": "right", "symbol": 7, "length": 3, "win": 120}], "opened": [12, 15, 20, 25], "rose": [{"cell": 2, "symbol": 1}, {"cell": 3, "symbol": 0}, {"cell": 6, "symbol": 0}, {"cell": 7, "symbol": 4}, {"cell": 8, "symbol": 2}, {"cell": 10, "symbol": 0}, {"cell": 11, "symbol": 4}, {"cell": 12, "symbol": 6}, {"cell": 15, "symbol": 6}, {"cell": 18, "symbol": 5}, {"cell": 19, "symbol": 3}, {"cell": 20, "symbol": 2}, {"cell": 25, "symbol": 6}, {"cell": 26, "symbol": 5}], "win": 480}], "lit": 4, "multiplier": 9, "woke": [], "left": 3, "open": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], "win": 4320, "total": 8690, "capped": false}], "end": "rising", "prize": 2500000, "win": 2500000, "baseWin": 0, "bonusWin": 8690, "risingWin": 2491310, "triggered": true, "capped": true}
+                rivals:
+                  summary: "A normal spin in which neither called sign leads by three and no line wins"
+                  value:
+                    round_id: 4c238c45-c5d2-4502-ac75-62c4c9a42495
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 0
+                    balance: 999900
+                    script: {"mode": "base", "spin": {"called": [1, 4], "surge": false, "board": [7, 3, 6, 7, 1, 4, 6, 0, 3, 2, 7, 5, 1, 3, 0, 5, 3, 4, 7, 1, 1, 4, 6, 6, 2], "counts": [4, 3], "first": {"wins": [], "win": 0}, "winner": null, "taken": [], "second": null, "win": 0}, "blackout": null, "end": "spin", "win": 0, "spinWin": 0, "blackoutWin": 0, "streetWin": 0, "triggered": false, "capped": false}
+                rivals_takeover:
+                  summary: "A takeover: one called sign leads by three or more and takes the other's cells, and the lines are counted again; both counts win"
+                  value:
+                    round_id: bd23c000-e12e-4605-8ca7-8097d5e3b3db
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 300
+                    balance: 1000200
+                    script: {"mode": "base", "spin": {"called": [7, 3], "surge": false, "board": [6, 6, 3, 0, 1, 6, 3, 1, 3, 6, 3, 4, 1, 1, 4, 4, 7, 5, 5, 3, 4, 5, 0, 2, 2], "counts": [1, 5], "first": {"wins": [{"line": 9, "symbol": 3, "length": 3, "win": 50}], "win": 50}, "winner": 3, "taken": [16], "second": {"wins": [{"line": 9, "symbol": 3, "length": 4, "win": 250}], "win": 250}, "win": 300}, "blackout": null, "end": "spin", "win": 300, "spinWin": 300, "blackoutWin": 0, "streetWin": 0, "triggered": false, "capped": false}
+                rivals_surge:
+                  summary: "A surge: the sign on the left lands about twice as often in this spin, and takes the other's cells"
+                  value:
+                    round_id: 63c55592-9672-4cd4-89bf-1caef674de05
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 50
+                    balance: 999950
+                    script: {"mode": "base", "spin": {"called": [4, 1], "surge": true, "board": [3, 2, 4, 0, 3, 6, 4, 1, 3, 7, 6, 5, 4, 0, 5, 4, 0, 5, 2, 4, 0, 4, 6, 7, 7], "counts": [6, 1], "first": {"wins": [], "win": 0}, "winner": 4, "taken": [7], "second": {"wins": [{"line": 2, "symbol": 4, "length": 3, "win": 50}], "win": 50}, "win": 50}, "blackout": null, "end": "spin", "win": 50, "spinWin": 50, "blackoutWin": 0, "streetWin": 0, "triggered": false, "capped": false}
+                rivals_blackout:
+                  summary: "A lead of eight or more starts the Blackout; matches are won, lost and level, and it ends when its third fuse blows"
+                  value:
+                    round_id: 29ace25e-570a-418f-94a1-aad6db5393bb
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 250
+                    balance: 1000150
+                    script: {"mode": "base", "spin": {"called": [3, 2], "surge": false, "board": [2, 6, 2, 7, 6, 1, 2, 1, 0, 2, 5, 2, 3, 5, 0, 0, 6, 7, 5, 4, 2, 2, 6, 2, 2], "counts": [1, 9], "first": {"wins": [{"line": 13, "symbol": 2, "length": 3, "win": 50}], "win": 50}, "winner": 2, "taken": [12], "second": {"wins": [{"line": 5, "symbol": 2, "length": 3, "win": 50}, {"line": 13, "symbol": 2, "length": 3, "win": 50}, {"line": 17, "symbol": 2, "length": 3, "win": 50}], "win": 150}, "win": 200}, "blackout": {"mine": 2, "held": [2, 3], "fuses": 3, "matches": [{"rival": 7, "fresh": true, "board": [5, 5, 0, 4, 6, 6, 6, 3, 7, 7, 6, 2, 1, 4, 4, 3, 1, 7, 7, 3, 4, 6, 6, 0, 6], "counts": [4, 4], "first": {"wins": [], "win": 0}, "result": "level", "second": null, "held": 2, "fuses": 3, "win": 0}, {"rival": 7, "fresh": false, "board": [0, 7, 7, 2, 0, 3, 0, 1, 7, 5, 4, 7, 4, 4, 3, 0, 2, 3, 5, 0, 0, 1, 5, 6, 5], "counts": [5, 4], "first": {"wins": [], "win": 0}, "result": "won", "second": {"wins": [{"line": 10, "symbol": 2, "length": 3, "win": 50}], "win": 50}, "held": 3, "fuses": 3, "win": 50}, {"rival": 5, "fresh": true, "board": [4, 5, 6, 6, 5, 3, 4, 5, 0, 7, 1, 7, 7, 5, 1, 5, 4, 4, 5, 5, 0, 5, 1, 1, 7], "counts": [5, 8], "first": {"wins": [], "win": 0}, "result": "lost", "second": null, "held": 3, "fuses": 2, "win": 0}, {"rival": 5, "fresh": false, "board": [5, 7, 2, 5, 5, 5, 5, 4, 5, 7, 2, 0, 2, 6, 7, 1, 0, 7, 0, 6, 4, 6, 5, 5, 4], "counts": [7, 8], "first": {"wins": [], "win": 0}, "result": "lost", "second": null, "held": 3, "fuses": 1, "win": 0}, {"rival": 5, "fresh": false, "board": [3, 5, 5, 1, 4, 5, 1, 0, 4, 2, 4, 7, 5, 0, 5, 5, 6, 3, 5, 0, 3, 7, 1, 5, 5], "counts": [6, 9], "first": {"wins": [], "win": 0}, "result": "lost", "second": null, "held": 3, "fuses": 0, "win": 0}], "street": null}, "end": "fuses", "win": 250, "spinWin": 200, "blackoutWin": 50, "streetWin": 0, "triggered": true, "capped": false}
+                rivals_bonus:
+                  summary: "A bonus round, the Blackout at once with two signs held and three fuses"
+                  value:
+                    round_id: b9038706-ecd6-45ea-a1a1-eb5a9e47a093
+                    mode: bonus
+                    bet: 100
+                    cost: 10000
+                    payout: 50
+                    balance: 990050
+                    script: {"mode": "bonus", "spin": null, "blackout": {"mine": 3, "held": [3, 2], "fuses": 3, "matches": [{"rival": 0, "fresh": true, "board": [5, 5, 1, 4, 5, 0, 2, 3, 1, 3, 1, 0, 5, 2, 0, 5, 4, 1, 7, 0, 3, 0, 7, 0, 2], "counts": [6, 6], "first": {"wins": [], "win": 0}, "result": "level", "second": null, "held": 2, "fuses": 3, "win": 0}, {"rival": 0, "fresh": false, "board": [7, 0, 5, 6, 4, 5, 5, 6, 7, 2, 6, 4, 0, 0, 3, 2, 0, 7, 3, 1, 6, 6, 1, 0, 6], "counts": [4, 5], "first": {"wins": [], "win": 0}, "result": "lost", "second": null, "held": 2, "fuses": 2, "win": 0}, {"rival": 0, "fresh": false, "board": [0, 5, 2, 3, 6, 7, 1, 4, 7, 4, 5, 2, 5, 0, 2, 1, 3, 0, 6, 3, 6, 2, 7, 4, 4], "counts": [7, 3], "first": {"wins": [], "win": 0}, "result": "won", "second": {"wins": [], "win": 0}, "held": 3, "fuses": 2, "win": 0}, {"rival": 1, "fresh": true, "board": [1, 1, 1, 4, 4, 0, 1, 6, 2, 1, 4, 2, 5, 3, 1, 4, 4, 1, 3, 1, 3, 3, 4, 6, 5], "counts": [7, 8], "first": {"wins": [], "win": 0}, "result": "lost", "second": null, "held": 3, "fuses": 1, "win": 0}, {"rival": 1, "fresh": false, "board": [7, 3, 1, 4, 3, 1, 0, 2, 5, 5, 1, 1, 1, 3, 2, 1, 1, 5, 7, 4, 1, 1, 5, 1, 5], "counts": [6, 10], "first": {"wins": [{"line": 7, "symbol": 3, "length": 3, "win": 50}], "win": 50}, "result": "lost", "second": null, "held": 3, "fuses": 0, "win": 50}], "street": null}, "end": "fuses", "win": 50, "spinWin": 0, "blackoutWin": 50, "streetWin": 0, "triggered": true, "capped": false}
+                rivals_fuses:
+                  summary: "A fuses round, the Blackout at once with two signs held and five fuses, in which all eight signs are held with one fuse blown"
+                  value:
+                    round_id: c1098048-5a0d-404d-9dee-77315a604b44
+                    mode: fuses
+                    bet: 100
+                    cost: 15000
+                    payout: 272400
+                    balance: 1257400
+                    script: {"mode": "fuses", "spin": null, "blackout": {"mine": 6, "held": [6, 5], "fuses": 5, "matches": [{"rival": 7, "fresh": true, "board": [3, 3, 7, 2, 6, 6, 5, 3, 7, 1, 0, 6, 1, 7, 7, 3, 4, 4, 4, 1, 6, 1, 1, 4, 1], "counts": [5, 4], "first": {"wins": [], "win": 0}, "result": "won", "second": {"wins": [{"line": 10, "symbol": 6, "length": 3, "win": 50}, {"line": 14, "symbol": 6, "length": 3, "win": 50}], "win": 100}, "held": 3, "fuses": 5, "win": 100}, {"rival": 0, "fresh": true, "board": [6, 0, 1, 4, 0, 4, 0, 6, 7, 2, 7, 2, 7, 2, 7, 5, 7, 1, 3, 4, 0, 0, 0, 3, 1], "counts": [8, 6], "first": {"wins": [], "win": 0}, "result": "won", "second": {"wins": [{"line": 5, "symbol": 6, "length": 5, "win": 500}, {"line": 6, "symbol": 6, "length": 3, "win": 50}, {"line": 17, "symbol": 6, "length": 3, "win": 50}, {"line": 18, "symbol": 6, "length": 5, "win": 500}], "win": 1100}, "held": 4, "fuses": 5, "win": 1100}, {"rival": 2, "fresh": true, "board": [5, 3, 5, 1, 2, 3, 3, 1, 2, 0, 2, 2, 4, 7, 3, 0, 6, 7, 6, 2, 1, 3, 2, 2, 6], "counts": [9, 7], "first": {"wins": [], "win": 0}, "result": "won", "second": {"wins": [{"line": 12, "symbol": 6, "length": 5, "win": 500}, {"line": 14, "symbol": 6, "length": 5, "win": 500}], "win": 1000}, "held": 5, "fuses": 5, "win": 1000}, {"rival": 4, "fresh": true, "board": [4, 4, 7, 3, 5, 1, 4, 4, 4, 4, 4, 5, 5, 4, 7, 4, 2, 4, 4, 3, 4, 0, 4, 7, 3], "counts": [8, 13], "first": {"wins": [], "win": 0}, "result": "lost", "second": null, "held": 5, "fuses": 4, "win": 0}, {"rival": 4, "fresh": false, "board": [4, 0, 0, 7, 7, 3, 4, 1, 4, 3, 4, 0, 1, 5, 6, 4, 7, 4, 4, 7, 0, 0, 5, 5, 5], "counts": [14, 7], "first": {"wins": [], "win": 0}, "result": "won", "second": {"wins": [{"line": 1, "symbol": 6, "length": 5, "win": 500}, {"line": 3, "symbol": 6, "length": 5, "win": 500}, {"line": 9, "symbol": 6, "length": 5, "win": 500}, {"line": 10, "symbol": 6, "length": 5, "win": 500}, {"line": 13, "symbol": 6, "length": 5, "win": 500}, {"line": 14, "symbol": 6, "length": 5, "win": 500}], "win": 3000}, "held": 6, "fuses": 4, "win": 3000}, {"rival": 3, "fresh": true, "board": [1, 3, 6, 3, 5, 3, 3, 5, 5, 1, 2, 3, 3, 0, 3, 1, 0, 7, 3, 7, 7, 3, 3, 4, 1], "counts": [11, 10], "first": {"wins": [{"line": 14, "symbol": 6, "length": 3, "win": 50}], "win": 50}, "result": "won", "second": {"wins": [{"line": 1, "symbol": 6, "length": 5, "win": 500}, {"line": 2, "symbol": 6, "length": 5, "win": 500}, {"line": 3, "symbol": 6, "length": 5, "win": 500}, {"line": 6, "symbol": 6, "length": 4, "win": 250}, {"line": 7, "symbol": 6, "length": 5, "win": 500}, {"line": 8, "symbol": 6, "length": 5, "win": 500}, {"line": 9, "symbol": 6, "length": 5, "win": 500}, {"line": 10, "symbol": 6, "length": 5, "win": 500}, {"line": 14, "symbol": 6, "length": 4, "win": 250}, {"line": 15, "symbol": 6, "length": 3, "win": 50}, {"line": 18, "symbol": 6, "length": 5, "win": 500}, {"line": 19, "symbol": 6, "length": 5, "win": 500}], "win": 5050}, "held": 7, "fuses": 4, "win": 5100}, {"rival": 1, "fresh": true, "board": [1, 2, 1, 1, 5, 1, 3, 1, 3, 6, 1, 3, 7, 4, 0, 1, 2, 1, 6, 1, 6, 0, 1, 1, 4], "counts": [14, 11], "first": {"wins": [{"line": 1, "symbol": 6, "length": 5, "win": 500}, {"line": 4, "symbol": 6, "length": 3, "win": 50}, {"line": 6, "symbol": 6, "length": 5, "win": 500}, {"line": 12, "symbol": 6, "length": 3, "win": 50}, {"line": 14, "symbol": 6, "length": 5, "win": 500}, {"line": 18, "symbol": 6, "length": 5, "win": 500}], "win": 2100}, "result": "won", "second": {"wins": [{"line": 0, "symbol": 6, "length": 5, "win": 500}, {"line": 1, "symbol": 6, "length": 5, "win": 500}, {"line": 2, "symbol": 6, "length": 5, "win": 500}, {"line": 3, "symbol": 6, "length": 5, "win": 500}, {"line": 4, "symbol": 6, "length": 5, "win": 500}, {"line": 5, "symbol": 6, "length": 5, "win": 500}, {"line": 6, "symbol": 6, "length": 5, "win": 500}, {"line": 7, "symbol": 6, "length": 5, "win": 500}, {"line": 8, "symbol": 6, "length": 5, "win": 500}, {"line": 9, "symbol": 6, "length": 5, "win": 500}, {"line": 10, "symbol": 6, "length": 5, "win": 500}, {"line": 11, "symbol": 6, "length": 5, "win": 500}, {"line": 12, "symbol": 6, "length": 5, "win": 500}, {"line": 13, "symbol": 6, "length": 5, "win": 500}, {"line": 14, "symbol": 6, "length": 5, "win": 500}, {"line": 15, "symbol": 6, "length": 5, "win": 500}, {"line": 16, "symbol": 6, "length": 5, "win": 500}, {"line": 17, "symbol": 6, "length": 5, "win": 500}, {"line": 18, "symbol": 6, "length": 5, "win": 500}, {"line": 19, "symbol": 6, "length": 5, "win": 500}], "win": 10000}, "held": 8, "fuses": 4, "win": 12100}], "street": {"blown": 1, "prize": 250000}}, "end": "street", "win": 272400, "spinWin": 0, "blackoutWin": 22400, "streetWin": 250000, "triggered": true, "capped": false}
+                rivals_half:
+                  summary: "A half round, the Blackout at once with four signs held and eight fuses, in which all eight signs are held with two fuses blown or more"
+                  value:
+                    round_id: 0b274a9a-cd33-41a6-9a0f-2b132a6a8167
+                    mode: half
+                    bet: 100
+                    cost: 25000
+                    payout: 118600
+                    balance: 1093600
+                    script: {"mode": "half", "spin": null, "blackout": {"mine": 0, "held": [0, 2, 4, 6], "fuses": 8, "matches": [{"rival": 1, "fresh": true, "board": [0, 2, 1, 5, 1, 2, 5, 1, 5, 4, 1, 7, 1, 1, 2, 7, 7, 1, 1, 4, 5, 1, 0, 2, 1], "counts": [8, 10], "first": {"wins": [], "win": 0}, "result": "lost", "second": null, "held": 4, "fuses": 7, "win": 0}, {"rival": 1, "fresh": false, "board": [5, 6, 3, 3, 2, 3, 0, 2, 1, 1, 7, 6, 1, 4, 0, 5, 7, 2, 7, 2, 3, 7, 1, 4, 1], "counts": [10, 5], "first": {"wins": [{"line": 1, "symbol": 0, "length": 3, "win": 50}, {"line": 7, "symbol": 0, "length": 4, "win": 250}], "win": 300}, "result": "won", "second": {"wins": [{"line": 1, "symbol": 0, "length": 3, "win": 50}, {"line": 4, "symbol": 0, "length": 5, "win": 500}, {"line": 6, "symbol": 0, "length": 3, "win": 50}, {"line": 7, "symbol": 0, "length": 4, "win": 250}, {"line": 12, "symbol": 0, "length": 5, "win": 500}, {"line": 14, "symbol": 0, "length": 3, "win": 50}, {"line": 18, "symbol": 0, "length": 3, "win": 50}], "win": 1450}, "held": 5, "fuses": 7, "win": 1750}, {"rival": 3, "fresh": true, "board": [3, 5, 0, 3, 3, 7, 0, 0, 3, 3, 0, 5, 3, 7, 2, 2, 2, 4, 5, 3, 0, 3, 3, 5, 3], "counts": [9, 10], "first": {"wins": [{"line": 9, "symbol": 0, "length": 4, "win": 250}], "win": 250}, "result": "lost", "second": null, "held": 5, "fuses": 6, "win": 250}, {"rival": 3, "fresh": false, "board": [3, 3, 3, 3, 3, 3, 3, 7, 5, 3, 2, 2, 3, 3, 4, 3, 3, 2, 4, 6, 3, 3, 3, 6, 2], "counts": [8, 15], "first": {"wins": [], "win": 0}, "result": "lost", "second": null, "held": 5, "fuses": 5, "win": 0}, {"rival": 3, "fresh": false, "board": [3, 3, 3, 3, 6, 7, 6, 4, 0, 6, 2, 5, 5, 5, 4, 3, 6, 3, 2, 0, 4, 3, 3, 0, 6], "counts": [13, 8], "first": {"wins": [{"line": 4, "symbol": 0, "length": 5, "win": 500}], "win": 500}, "result": "won", "second": {"wins": [{"line": 4, "symbol": 0, "length": 5, "win": 500}, {"line": 9, "symbol": 0, "length": 5, "win": 500}, {"line": 10, "symbol": 0, "length": 5, "win": 500}, {"line": 16, "symbol": 0, "length": 5, "win": 500}], "win": 2000}, "held": 6, "fuses": 5, "win": 2500}, {"rival": 5, "fresh": true, "board": [5, 0, 6, 3, 6, 7, 7, 5, 5, 5, 3, 5, 4, 7, 5, 6, 5, 2, 2, 4, 5, 0, 5, 5, 6], "counts": [12, 10], "first": {"wins": [], "win": 0}, "result": "won", "second": {"wins": [{"line": 2, "symbol": 0, "length": 5, "win": 500}, {"line": 4, "symbol": 0, "length": 5, "win": 500}, {"line": 6, "symbol": 0, "length": 5, "win": 500}, {"line": 8, "symbol": 0, "length": 5, "win": 500}, {"line": 10, "symbol": 0, "length": 5, "win": 500}, {"line": 16, "symbol": 0, "length": 5, "win": 500}, {"line": 18, "symbol": 0, "length": 5, "win": 500}, {"line": 19, "symbol": 0, "length": 5, "win": 500}], "win": 4000}, "held": 7, "fuses": 5, "win": 4000}, {"rival": 7, "fresh": true, "board": [7, 7, 2, 2, 0, 7, 7, 6, 7, 7, 0, 5, 7, 7, 7, 7, 7, 7, 3, 4, 5, 7, 7, 7, 7], "counts": [9, 16], "first": {"wins": [{"line": 8, "symbol": 0, "length": 3, "win": 50}, {"line": 19, "symbol": 0, "length": 3, "win": 50}], "win": 100}, "result": "lost", "second": null, "held": 7, "fuses": 4, "win": 100}, {"rival": 7, "fresh": false, "board": [7, 7, 1, 7, 6, 7, 7, 7, 7, 7, 7, 6, 7, 5, 7, 2, 4, 1, 3, 3, 4, 7, 5, 1, 5], "counts": [13, 12], "first": {"wins": [], "win": 0}, "result": "won", "second": {"wins": [{"line": 0, "symbol": 0, "length": 5, "win": 500}, {"line": 1, "symbol": 0, "length": 5, "win": 500}, {"line": 2, "symbol": 0, "length": 5, "win": 500}, {"line": 3, "symbol": 0, "length": 5, "win": 500}, {"line": 4, "symbol": 0, "length": 5, "win": 500}, {"line": 5, "symbol": 0, "length": 5, "win": 500}, {"line": 6, "symbol": 0, "length": 5, "win": 500}, {"line": 7, "symbol": 0, "length": 5, "win": 500}, {"line": 8, "symbol": 0, "length": 5, "win": 500}, {"line": 9, "symbol": 0, "length": 5, "win": 500}, {"line": 10, "symbol": 0, "length": 5, "win": 500}, {"line": 11, "symbol": 0, "length": 5, "win": 500}, {"line": 12, "symbol": 0, "length": 5, "win": 500}, {"line": 13, "symbol": 0, "length": 5, "win": 500}, {"line": 14, "symbol": 0, "length": 5, "win": 500}, {"line": 15, "symbol": 0, "length": 5, "win": 500}, {"line": 16, "symbol": 0, "length": 5, "win": 500}, {"line": 17, "symbol": 0, "length": 5, "win": 500}, {"line": 18, "symbol": 0, "length": 5, "win": 500}, {"line": 19, "symbol": 0, "length": 5, "win": 500}], "win": 10000}, "held": 8, "fuses": 4, "win": 10000}], "street": {"blown": 4, "prize": 100000}}, "end": "street", "win": 118600, "spinWin": 0, "blackoutWin": 18600, "streetWin": 100000, "triggered": true, "capped": false}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
@@ -2541,6 +2723,7 @@ components:
         auction: { $ref: '#/components/schemas/AuctionRound' }
         court: { $ref: '#/components/schemas/CourtRound' }
         ice: { $ref: '#/components/schemas/IceRound' }
+        rivals: { $ref: '#/components/schemas/RivalsRound' }
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Present only for a free round (see Free rounds), which has no bet transaction.
@@ -2748,6 +2931,24 @@ components:
             base: { type: integer, minimum: 0, description: 'What the normal spin won; 0 for a bought round.' }
             water: { type: integer, minimum: 0, description: "What Open Water's spins won; 0 when it did not start." }
             rising: { type: integer, minimum: 0, description: "The Rising's prize, held to what was left under `cap`; 0 when it did not break free." }
+    RivalsRound:
+      type: object
+      description: Rivals rounds only; absent for other games.
+      required: [mode, bet, cost, win_x100]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited, the bet transaction's `amount`; 0 for a free round.
+        win_x100:
+          type: object
+          description: The win split, in hundredths of the play amount, the script's `spinWin`, `blackoutWin` and `streetWin`. The payout is `floor(bet * (spin + blackout + street) / 100)`.
+          required: [spin, blackout, street]
+          properties:
+            spin: { type: integer, minimum: 0, description: 'What the normal spin won; 0 for a bought round.' }
+            blackout: { type: integer, minimum: 0, description: "What the Blackout's matches won; 0 when it did not start." }
+            street: { type: integer, minimum: 0, description: "The whole street's prize, held to what was left under `cap`; 0 when not all eight signs were held." }
     HoldAndWinRound:
       type: object
       description: Hold-and-win rounds only; absent for other games.
@@ -2907,7 +3108,7 @@ components:
             reward's, and the reward is neither cancelled nor expired and has rounds left. Soonest `expires_at` first.
           items: { $ref: '#/components/schemas/OpenReward' }
         game:
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice and galton games only. The display model; `kind` tells the families apart.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and galton games only. The display model; `kind` tells the families apart.
           oneOf:
             - $ref: '#/components/schemas/HoldAndWinGame'
             - $ref: '#/components/schemas/PayAnywhereGame'
@@ -2921,11 +3122,12 @@ components:
             - $ref: '#/components/schemas/AuctionGame'
             - $ref: '#/components/schemas/CourtGame'
             - $ref: '#/components/schemas/IceGame'
+            - $ref: '#/components/schemas/RivalsGame'
             - $ref: '#/components/schemas/GaltonGame'
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court and ice games only. The play amounts this session may use, smallest first: the
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice and rivals games only. The play amounts this session may use, smallest first: the
             operator's minimum stake for the currency, then every amount of 1, 2 or 5 times a power of ten minor units
             above it, up to the maximum stake, at most 16 amounts in all.
           minItems: 1
@@ -2933,10 +3135,10 @@ components:
           items: { $ref: '#/components/schemas/PositiveAmount' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court and ice games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, starfall or wall round in this game and currency when it is in `bets`, otherwise the smallest.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice and rivals games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, starfall or wall round in this game and currency when it is in `bets`, otherwise the smallest.
         stake_limits:
           type: object
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
           required: [min, max]
           properties:
             min: { $ref: '#/components/schemas/PositiveAmount' }
@@ -2961,10 +3163,10 @@ components:
         request_id: { type: string, description: 'Idempotency key, unique per game session.' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court or ice round, which debits its `cost`.
+          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice or rivals round, which debits its `cost`.
         mode:
           $ref: '#/components/schemas/RoundModeRequest'
-          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court and ice games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court and ice games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds and ice games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only.
+          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice and rivals games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice and rivals games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds and ice games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -2984,7 +3186,7 @@ components:
           $ref: '#/components/schemas/GaltonRisk'
           description: Galton games only, required for them.
     GameRoundResponse:
-      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice` or `galton`). Their required fields and scripts differ, so a response matches only its own."
+      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals` or `galton`). Their required fields and scripts differ, so a response matches only its own."
       anyOf:
         - $ref: '#/components/schemas/WeightedRoundResponse'
         - $ref: '#/components/schemas/HoldAndWinRoundResponse'
@@ -2999,6 +3201,7 @@ components:
         - $ref: '#/components/schemas/AuctionRoundResponse'
         - $ref: '#/components/schemas/CourtRoundResponse'
         - $ref: '#/components/schemas/IceRoundResponse'
+        - $ref: '#/components/schemas/RivalsRoundResponse'
         - $ref: '#/components/schemas/GaltonRoundResponse'
     WeightedRoundResponse:
       type: object
@@ -3209,6 +3412,22 @@ components:
         balance: { $ref: '#/components/schemas/Amount' }
         script: { $ref: '#/components/schemas/IceScript' }
         reward: { $ref: '#/components/schemas/RoundReward' }
+    RivalsRoundResponse:
+      type: object
+      required: [round_id, mode, bet, cost, payout, balance, script]
+      properties:
+        round_id: { type: string, description: 'For a fun round, an id for the client only: it is never recorded.' }
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited by the wallet bet; 0 for a free round.
+        payout:
+          $ref: '#/components/schemas/Amount'
+          description: The amount credited by the wallet win, `floor(bet * script.win / 100)`.
+        balance: { $ref: '#/components/schemas/Amount' }
+        script: { $ref: '#/components/schemas/RivalsScript' }
+        reward: { $ref: '#/components/schemas/RoundReward' }
     GaltonRoundResponse:
       type: object
       required: [round_id, bet, payout, balance, script]
@@ -3245,11 +3464,11 @@ components:
         multiplier: { type: integer, minimum: 0, maximum: 100000, description: "The table's multiplier for `slot`, in hundredths of the bet." }
     RoundMode:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court and ice games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court and ice games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds and ice games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games (see Games).'
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half]
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice and rivals games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice and rivals games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds and ice games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games (see Games).'
     RoundModeRequest:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, polish, rose]
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, polish, rose]
       description: A round request's mode, a `RoundMode`. `polish` and `rose` are the former spellings of `charged` and `singularity` and mean the same in any round request; they are kept so that a request made before Foldline was renamed can be retried as it was sent. Clients send `charged` and `singularity`.
     Pots:
       type: array
@@ -3912,7 +4131,7 @@ components:
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court and ice games only. The play amounts a session in this currency offers, as
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice and rivals games only. The play amounts a session in this currency offers, as
             `/game/open`'s `bets`. A reward's `bet` for this game must be one of them.
           minItems: 1
           maxItems: 16
@@ -3938,7 +4157,7 @@ components:
         rounds: { type: integer, minimum: 1, maximum: 1000, description: The number of free rounds. }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court or ice round's play amount.
+          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice or rivals round's play amount.
         expires_at:
           type: string
           format: date-time
@@ -5461,6 +5680,255 @@ components:
       type: string
       enum: [secondClaw, jaws]
       description: A part of it that wakes in Open Water.
+    RivalsGame:
+      type: object
+      description: |
+        Rivals only. What the client draws and explains, without the engine: the signs, the lines, the one win table, the
+        surge, the leads for a takeover and the Blackout, how often a rival lands, how each bought mode starts, the whole
+        street's prizes, the limits and the prices. Amounts (`pays`, `street`, `once`, `cap`, `costs`) are in hundredths of
+        the play amount. The game's RTP is on its game sheet. The board is 5 reels by 5 rows; a cell is `reel * 5 + row`,
+        row 0 at the top.
+      required: [kind, id, version, name, symbols, lines, pays, weight, surgeWeight, surge, takeover, blackout, rival, street, once, cap, maxMatches, starts, costs]
+      properties:
+        kind: { type: string, const: rivals }
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: "The game's version; rounds record it." }
+        name: { type: string }
+        symbols:
+          type: array
+          description: 'The eight signs, by id. They all win the same, and none is wild.'
+          minItems: 8
+          maxItems: 8
+          items:
+            type: object
+            required: [id, key, name]
+            properties:
+              id: { $ref: '#/components/schemas/RivalsSign' }
+              key: { type: string }
+              name: { type: string }
+        lines:
+          type: array
+          description: The lines, each the row (0 at the top to 4) it takes on reels 1 to 5. They are read from reel 1.
+          minItems: 1
+          maxItems: 50
+          items: { type: array, minItems: 5, maxItems: 5, items: { type: integer, minimum: 0, maximum: 4 } }
+        pays:
+          type: array
+          description: What a run of 3, 4 and 5 wins on a line, the same for every sign and for the whole round.
+          minItems: 3
+          maxItems: 3
+          items: { type: integer, minimum: 10, multipleOf: 10 }
+        weight: { type: integer, minimum: 1, description: 'The weight of a sign in the draw of a cell, where no other is given. All eight are in every draw.' }
+        surgeWeight: { type: integer, minimum: 1, description: "The surging sign's weight in a surge; the other seven keep `weight`." }
+        surge:
+          type: object
+          description: How many of 10,000 normal spins are a surge, by mode.
+          required: [base, ante]
+          properties:
+            base: { type: integer, minimum: 0, maximum: 10000 }
+            ante: { type: integer, minimum: 0, maximum: 10000 }
+        takeover: { type: integer, minimum: 1, maximum: 25, description: 'The lead, in cells, from which a normal spin is a takeover.' }
+        blackout: { type: integer, minimum: 1, maximum: 25, description: 'The lead, in cells, from which a normal spin starts the Blackout.' }
+        rival:
+          type: array
+          description: "What is added to `weight` for the rival's weight with 2, 3, 4, 5, 6 and 7 signs held: the first rival of a Blackout that starts with two signs to the last of the street."
+          minItems: 6
+          maxItems: 6
+          items: { type: integer, minimum: 0 }
+        street: { type: integer, minimum: 10, multipleOf: 10, description: 'What the whole street wins with two or more fuses blown.' }
+        once: { type: integer, minimum: 10, multipleOf: 10, description: 'What the whole street wins with one fuse blown. With none blown it is `cap`.' }
+        cap: { type: integer, minimum: 10, multipleOf: 10, description: "The limit on a round's total win: the normal spin, the Blackout's matches and the whole street together." }
+        maxMatches: { type: integer, minimum: 1, maximum: 100, description: 'The most matches a Blackout plays.' }
+        starts:
+          type: object
+          description: 'How each bought mode starts the Blackout. One that a normal spin starts has two signs held and the fuses of `bonus`.'
+          required: [bonus, fuses, half]
+          properties:
+            bonus: { $ref: '#/components/schemas/RivalsStart' }
+            fuses: { $ref: '#/components/schemas/RivalsStart' }
+            half: { $ref: '#/components/schemas/RivalsStart' }
+        costs:
+          type: object
+          description: 'What each mode but `base` (100) costs. A mode is offered only at play amounts where `bet * cost` is a multiple of 100 (see Games).'
+          required: [ante, bonus, fuses, half]
+          properties:
+            ante: { type: integer, minimum: 1 }
+            bonus: { type: integer, minimum: 1 }
+            fuses: { type: integer, minimum: 1 }
+            half: { type: integer, minimum: 1 }
+    RivalsStart:
+      type: object
+      description: How one bought mode starts the Blackout.
+      required: [held, fuses]
+      properties:
+        held: { type: integer, minimum: 2, maximum: 7, description: "The signs held, the player's own included." }
+        fuses: { type: integer, minimum: 1, description: The fuses it starts with. }
+    RivalsScript:
+      type: object
+      description: |
+        One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
+        amount. Cells are `reel * 5 + row` on the 5 by 5 board, reel 0 at the left and row 0 at the top; signs are the ids of
+        the display model's `symbols`. A `base` or `ante` round has a normal spin, and the Blackout when one called sign led
+        by `blackout` cells or more and the round had not reached `cap`; a bought round (`bonus`, `fuses`, `half`) is the
+        Blackout alone. `spinWin + blackoutWin + streetWin` is `win`.
+      required: [mode, spin, blackout, end, win, spinWin, blackoutWin, streetWin, triggered, capped]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        spin:
+          description: 'The normal spin; `null` for a bought round.'
+          oneOf:
+            - $ref: '#/components/schemas/RivalsSpin'
+            - { type: 'null' }
+        blackout:
+          description: 'The Blackout; `null` when it did not start.'
+          oneOf:
+            - $ref: '#/components/schemas/RivalsBlackout'
+            - { type: 'null' }
+        end:
+          type: string
+          enum: [spin, fuses, street, matches, capped]
+          description: 'How the round ended. `spin`: with its normal spin, which did not start the Blackout. `fuses`: the last fuse blew. `street`: all eight signs were held. `matches`: the Blackout played `maxMatches` matches. `capped`: a count brought the round to `cap`.'
+        win: { type: integer, minimum: 0, multipleOf: 10, description: '`spinWin + blackoutWin + streetWin`, at most `cap`.' }
+        spinWin: { type: integer, minimum: 0, multipleOf: 10, description: 'What the normal spin won; 0 for a bought round.' }
+        blackoutWin: { type: integer, minimum: 0, multipleOf: 10, description: "What the Blackout's matches won." }
+        streetWin: { type: integer, minimum: 0, multipleOf: 10, description: "The whole street's prize, held to what was left under `cap`; 0 when `end` is not `street`." }
+        triggered: { type: boolean, description: 'The Blackout started: from the normal spin, or a bought round.' }
+        capped: { type: boolean, description: 'The round won `cap`, by its counts or by the whole street.' }
+    RivalsSpin:
+      type: object
+      description: |
+        A normal spin, its fields in the order they happen: the signs are called, the surge, the board lands, the first
+        count, the takeover, the second count.
+      required: [called, surge, board, counts, first, winner, taken, second, win]
+      properties:
+        called:
+          type: array
+          description: 'The two signs called, the one on the left first.'
+          minItems: 2
+          maxItems: 2
+          items: { $ref: '#/components/schemas/RivalsSign' }
+        surge: { type: boolean, description: 'The sign on the left surges in this spin.' }
+        board: { $ref: '#/components/schemas/RivalsBoard' }
+        counts:
+          type: array
+          description: 'The cells of each called sign on `board`, in the order of `called`.'
+          minItems: 2
+          maxItems: 2
+          items: { type: integer, minimum: 0, maximum: 25 }
+        first:
+          $ref: '#/components/schemas/RivalsCount'
+          description: 'The lines of `board`.'
+        winner:
+          description: 'The called sign that led by `takeover` cells or more and took the other''s; `null` without a takeover: no lead was large enough, or `first` had brought the round to `cap`.'
+          oneOf:
+            - $ref: '#/components/schemas/RivalsSign'
+            - { type: 'null' }
+        taken:
+          $ref: '#/components/schemas/RivalsCells'
+          description: "The cells that turned into `winner`, in cell order: every cell of the other called sign. Empty without a takeover, and when the other had no cell."
+        second:
+          description: 'The lines of the whole board after the takeover, won beside `first`; `null` without one.'
+          oneOf:
+            - $ref: '#/components/schemas/RivalsCount'
+            - { type: 'null' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "The wins of `first` and `second`, held to `cap`." }
+    RivalsBlackout:
+      type: object
+      description: The Blackout, from its start to its last match.
+      required: [mine, held, fuses, matches, street]
+      properties:
+        mine:
+          $ref: '#/components/schemas/RivalsSign'
+          description: "The player's sign."
+        held:
+          type: array
+          description: "The signs held when it started, the player's own first and then in the order they were held. The signs won in matches are those matches' rivals."
+          minItems: 2
+          maxItems: 8
+          items: { $ref: '#/components/schemas/RivalsSign' }
+        fuses: { type: integer, minimum: 1, description: 'The fuses it started with.' }
+        matches:
+          type: array
+          description: The matches, in order.
+          maxItems: 100
+          items: { $ref: '#/components/schemas/RivalsMatch' }
+        street:
+          description: 'The whole street: all eight signs were held; `null` when they were not, or when the counts brought the round to `cap`.'
+          oneOf:
+            - $ref: '#/components/schemas/RivalsStreet'
+            - { type: 'null' }
+    RivalsStreet:
+      type: object
+      description: The whole street.
+      required: [blown, prize]
+      properties:
+        blown: { type: integer, minimum: 0, description: 'The fuses that had blown.' }
+        prize: { type: integer, minimum: 10, multipleOf: 10, description: 'The prize before it is held to what was left under `cap`: `cap` with no fuse blown, `once` with one, `street` with more.' }
+    RivalsMatch:
+      type: object
+      description: |
+        One match, its fields in the order they happen: the rival, the board lands, the held signs on it turn into the
+        player's sign, the first count, the result, the second count, what is held and the fuses after it. When `first` brings
+        the round to `cap` the match stops there, whatever its `result`: nothing more turns, is held or blows.
+      required: [rival, fresh, board, counts, first, result, second, held, fuses, win]
+      properties:
+        rival: { $ref: '#/components/schemas/RivalsSign' }
+        fresh: { type: boolean, description: "The rival was drawn for this match; false when it stands from the match before." }
+        board:
+          $ref: '#/components/schemas/RivalsBoard'
+          description: The 25 signs as they landed, a held sign as itself. Its cells then turn into the player's sign.
+        counts:
+          type: array
+          description: "The cells of the player's sign, with the held signs turned, and the rival's."
+          minItems: 2
+          maxItems: 2
+          items: { type: integer, minimum: 0, maximum: 25 }
+        first:
+          $ref: '#/components/schemas/RivalsCount'
+          description: "The lines of the player's sign once the held signs have turned."
+        result: { type: string, enum: [won, lost, level], description: '`won`: the player''s sign had more cells and the rival is held. `lost`: it had fewer and a fuse blew. `level`: as many.' }
+        second:
+          description: "The lines of the player's sign once the rival's cells have turned into it too, won beside `first`; `null` when the match was not won, or `first` had brought the round to `cap`."
+          oneOf:
+            - $ref: '#/components/schemas/RivalsCount'
+            - { type: 'null' }
+        held: { type: integer, minimum: 2, maximum: 8, description: "The signs held after the match, the player's own included." }
+        fuses: { type: integer, minimum: 0, description: 'The fuses left after the match.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "The wins of `first` and `second`, held to what was left under `cap`." }
+    RivalsCount:
+      type: object
+      description: One count of the lines.
+      required: [wins, win]
+      properties:
+        wins:
+          type: array
+          description: The runs that won, by line; empty when none did.
+          maxItems: 50
+          items:
+            type: object
+            required: [line, symbol, length, win]
+            properties:
+              line: { type: integer, minimum: 0, maximum: 49, description: Index into `lines`. }
+              symbol: { $ref: '#/components/schemas/RivalsSign' }
+              length: { type: integer, minimum: 3, maximum: 5, description: 'Cells in the run, from reel 1.' }
+              win: { type: integer, minimum: 10, multipleOf: 10, description: '`pays[length - 3]`.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: The sum of its wins. }
+    RivalsBoard:
+      type: array
+      description: The 25 signs as they landed, by cell.
+      minItems: 25
+      maxItems: 25
+      items: { $ref: '#/components/schemas/RivalsSign' }
+    RivalsCells:
+      type: array
+      description: Cells, in cell order.
+      maxItems: 25
+      items: { type: integer, minimum: 0, maximum: 24 }
+    RivalsSign:
+      type: integer
+      description: "A sign, by its id in the display model's `symbols`."
+      minimum: 0
+      maximum: 7
     GaltonTables:
       type: object
       description: |
