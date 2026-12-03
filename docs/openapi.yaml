@@ -283,10 +283,11 @@ info:
       multiplier, the stars' values added together. Stars in all four corners are the Whole Sky: the round wins `cap`
       at once. A feature plays at most `maxFreeSpins` free spins.
 
-      Hold-and-win: nothing carries from round to round. Every base round starts from four empty pots; a pot's coins fill
-      it within the round, and a pot full when the hold-and-win feature starts joins it with its power. A bought round
-      starts the feature with its own full pots. Polarkast keeps no pots between rounds. (4 Star Dragons version 1 kept each
-      player's pots between rounds; its rounds show the pots they started from.)
+      Hold-and-win: nothing carries from round to round. Every base round starts from four empty pots. `triggerAt` coins of
+      any kind on the board start the hold-and-win feature, and so does a pot that its own coins fill in the spin
+      (`potSize` of them); a full pot joins the feature with its power. A bought round starts the feature with its own full
+      pots. Polarkast keeps no pots between rounds. (4 Star Dragons version 1 kept each player's pots between rounds; its
+      rounds show the pots they started from. In versions 1 and 2 only `triggerAt` coins started the feature.)
 
     `GET /v1/games` lists the games for the calling operator: RTP per mode, the stakes each of its currencies allows,
     whether the game is enabled for it, and the display and retirement details an operator's lobby needs. A game
@@ -872,13 +873,13 @@ paths:
                   value:
                     games:
                       - game_id: four-star-dragons
-                        version: 2
+                        version: 3
                         name: 4 Star Dragons
                         category: slots
-                        rtp: 9631
+                        rtp: 9632
                         modes:
-                          - { mode: base, cost_x100: 100, rtp: 9631 }
-                          - { mode: buy, cost_x100: 4825, rtp: 9629 }
+                          - { mode: base, cost_x100: 100, rtp: 9632 }
+                          - { mode: buy, cost_x100: 4220, rtp: 9635 }
                         enabled: true
                         platforms: [desktop, mobile]
                         stakes:
@@ -887,7 +888,7 @@ paths:
                         blocked_countries: []
                         thumbnails: ['https://polarkast.tech/four-star-dragons-card.webp']
                         release_date: '2026-11-26'
-                        hit_rate: 2534
+                        hit_rate: 2608
                         max_win_x100: 500000
                         features: [hold_and_win, buy]
                       - game_id: stub
@@ -951,7 +952,7 @@ paths:
                     game_id: four-star-dragons
                     name: 4 Star Dragons
                     tagline: 'Four dragons sleep on their hoards under the mountain. Wake them, and their powers join the Star Hoard.'
-                    description: 'A hold-and-win game on 20 lines, in a vault under a mountain. Star Coins carry prizes, and enough of them start the Star Hoard: the coins stay where they land, every empty cell spins on its own, and each new coin brings the spins back. Ember, Tide, Jade and Nova each sleep on a hoard that their own coins fill. A dragon that wakes joins the next Star Hoard with its power, and the hoards wait where the player left them.'
+                    description: 'A hold-and-win game on 20 lines, in a vault under a mountain. Star Coins carry prizes, and enough of them start the Star Hoard: the coins stay where they land, every empty cell spins on its own, and each new coin brings the spins back. Ember, Tide, Jade and Nova each have coins of their own. Three of one dragon''s coins in a spin wake it, and it starts the Star Hoard with its power.'
                     features:
                       - { name: 'Four dragons, four powers', text: 'Ember multiplies coins, Tide collects every prize on the board, Jade turns its coin into a named prize, and Nova opens the board from 5 by 3 to 5 by 5.' }
                     colors: { background: '#05070b', accent: '#ffd257' }
@@ -1149,7 +1150,7 @@ paths:
                     game:
                       kind: 'hold_and_win'
                       id: 'four-star-dragons'
-                      version: 2
+                      version: 3
                       name: '4 Star Dragons'
                       symbols: [{ id: 0, key: 'L5', name: 'Ten' }, { id: 1, key: 'L4', name: 'Jack' }, { id: 2, key: 'L3', name: 'Queen' }, { id: 3, key: 'L2', name: 'King' }, { id: 4, key: 'L1', name: 'Ace' }, { id: 5, key: 'H4', name: 'Shield' }, { id: 6, key: 'H3', name: 'Helm' }, { id: 7, key: 'H2', name: 'Chalice' }, { id: 8, key: 'H1', name: 'Crown' }, { id: 9, key: 'WI', name: 'Wild' }, { id: 10, key: 'CO', name: 'Star Coin' }, { id: 11, key: 'DE', name: 'Ember’s coin' }, { id: 12, key: 'DT', name: 'Tide’s coin' }, { id: 13, key: 'DJ', name: 'Jade’s coin' }, { id: 14, key: 'DN', name: 'Nova’s coin' }]
                       pots: [{ key: 'ember', name: 'Ember', power: 'multiply' }, { key: 'tide', name: 'Tide', power: 'collect' }, { key: 'jade', name: 'Jade', power: 'prize' }, { key: 'nova', name: 'Nova', power: 'open' }]
@@ -1159,13 +1160,13 @@ paths:
                       prizes: [{ key: 'mini', name: 'Mini', amount: 500 }, { key: 'minor', name: 'Minor', amount: 2000 }, { key: 'major', name: 'Major', amount: 10000 }]
                       multipliers: [2, 3, 5]
                       multiplyTargets: 3
-                      potSize: 5
-                      bonusFeed: 5
+                      potSize: 3
+                      bonusFeed: 3
                       triggerAt: 6
                       respins: 3
                       grand: 100000
                       cap: 500000
-                      buyCost: 4825
+                      buyCost: 4220
                       buyStart: 6
                     bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
                     bet: 100
@@ -1642,7 +1643,7 @@ paths:
                 forced_win: { value: { round_id: 5b1d3c7e-2a64-4f08-8c19-7e3a9d4b6f21, outcome_index: 2, payout: 200, balance: 100100 } }
                 free_round: { value: { round_id: 4a8c2e61-9d3b-4f07-a5e2-1c6b0d8f3a94, outcome_index: 1, payout: 100, balance: 100200, reward: { reward_id: welcome-42, rounds_left: 6, win: 350 } } }
                 hold_and_win:
-                  summary: A base round with one line win; Ember's coin feeds Ember (pot 0) from 12 to 13
+                  summary: A base round with one line win; Ember's coin feeds Ember (pot 0) from 0 to 1
                   value:
                     round_id: 7a2e9c14-3b6d-4f80-9e15-2c4d6b8a0f37
                     mode: base
@@ -1650,7 +1651,7 @@ paths:
                     cost: 100
                     payout: 150
                     balance: 100050
-                    script: { mode: 'base', wins: [{ line: 19, sym: 7, count: 3, pay: 150, cells: [0, 5, 8] }], grid: [7, 8, 2, 1, 6, 7, 8, 11, 7, 3, 10, 3, 0, 0, 4], coins: [{ cell: 7, type: 1, value: 50 }, { cell: 10, type: 0, value: 100 }], fed: [{ pot: 0, to: 13, cell: 7 }], filled: [], collect: null, bonus: null, potsBefore: [12, 29, 4, 21], potsAfter: [13, 29, 4, 21], win: 150, lineWin: 150, collectWin: 0, bonusWin: 0, triggered: false, capped: false }
+                    script: { mode: 'base', wins: [{ line: 19, sym: 7, count: 3, pay: 150, cells: [0, 5, 8] }], grid: [7, 8, 2, 1, 6, 7, 8, 11, 7, 3, 10, 3, 0, 0, 4], coins: [{ cell: 7, type: 1, value: 50 }, { cell: 10, type: 0, value: 100 }], fed: [{ pot: 0, to: 1, cell: 7 }], filled: [], collect: null, bonus: null, potsBefore: [0, 0, 0, 0], potsAfter: [1, 0, 0, 0], win: 150, lineWin: 150, collectWin: 0, bonusWin: 0, triggered: false, capped: false }
                 pay_anywhere:
                   summary: A base round whose one tumble pays 2x (eight Comets); a x3 and a x6 multiplier make it 18x
                   value:
@@ -2410,7 +2411,7 @@ components:
           required: [lines, collect, bonus]
           properties:
             lines: { type: integer, minimum: 0, description: Line wins. }
-            collect: { type: integer, minimum: 0, description: The collect pot's base-game collect. }
+            collect: { type: integer, minimum: 0, description: 'The collect pot''s base-game collect, in 4 Star Dragons versions 1 and 2; 0 from version 3.' }
             bonus: { type: integer, minimum: 0, description: The hold-and-win feature. }
         pots_before: { oneOf: [{ $ref: '#/components/schemas/Pots' }, { type: 'null' }], description: 'The pots the round started from: empty for a base round, except one of 4 Star Dragons version 1, whose pots carried between rounds; `null` for a bought round.' }
         pots_after: { oneOf: [{ $ref: '#/components/schemas/Pots' }, { type: 'null' }], description: 'The pots at the end of the round; they do not carry to the next one, except in 4 Star Dragons version 1. `null` for a bought round.' }
@@ -2903,7 +2904,7 @@ components:
               power:
                 type: string
                 enum: [multiply, collect, prize, open]
-                description: '`prize` turns its coin into a named prize, `multiply` multiplies up to `multiplyTargets` other coins, `collect` adds every other prize to its own (in the base game, it collects every coin prize on the board), `open` opens the board to 5 by 5.'
+                description: '`prize` turns its coin into a named prize, `multiply` multiplies up to `multiplyTargets` other coins, `collect` adds every other prize to its own, `open` opens the board to 5 by 5.'
         pays:
           type: array
           description: Per paying symbol (ids 0 to 8), the line pay for 3, 4 and 5 in a row.
@@ -2925,9 +2926,9 @@ components:
               amount: { type: integer, minimum: 1 }
         multipliers: { type: array, description: What the `multiply` pot's coin multiplies by., items: { type: integer, minimum: 2 } }
         multiplyTargets: { type: integer, minimum: 1, description: Most coins one `multiply` coin multiplies. }
-        potSize: { type: integer, minimum: 1, description: Coins that fill a pot; in the base game a pot's coin adds one. }
+        potSize: { type: integer, minimum: 1, description: Coins that fill a pot; in the base game a pot's coin adds one. A pot that fills there starts the feature. }
         bonusFeed: { type: integer, minimum: 0, description: What the coin of a pot that is not full adds during the feature. }
-        triggerAt: { type: integer, minimum: 1, description: Coins on the 5 by 3 board that start the feature. }
+        triggerAt: { type: integer, minimum: 1, description: Coins of any kind on the 5 by 3 board that start the feature; a pot that fills starts it with fewer. }
         respins: { type: integer, minimum: 1, description: Respins the feature starts with; a coin landing resets them. }
         grand: { type: integer, minimum: 0, description: Added when every cell of the 5 by 3 board holds a coin. }
         cap: { type: integer, minimum: 1, description: The most one round pays; filling all 25 cells pays it. }
@@ -2969,9 +2970,9 @@ components:
               pot: { type: integer, minimum: 0, maximum: 3 }
               to: { type: integer, minimum: 1 }
               cell: { type: integer, minimum: 0 }
-        filled: { type: array, description: Pots that became full in the base spin., items: { type: integer, minimum: 0, maximum: 3 } }
+        filled: { type: array, description: Pots that became full in the base spin; they start the feature., items: { type: integer, minimum: 0, maximum: 3 } }
         collect:
-          description: A full `collect` pot's base-game collect, when the feature did not trigger.
+          description: A full `collect` pot's base-game collect, when the feature did not trigger. 4 Star Dragons versions 1 and 2 only; `null` from version 3, where a full pot always starts the feature.
           oneOf:
             - type: 'null'
             - type: object
@@ -3032,7 +3033,8 @@ components:
       type: object
       description: |
         Tagged by `t`:
-        `place {pot, cell, value}` a full pot adds a coin of its own at the start;
+        `place {pot, cell, value}` a full pot adds a coin of its own at the start; the coins that filled it in the base
+        spin stay on the board as prizes and do not use its power;
         `prize {cell, from, to, prize}` the prize pot's coin becomes the named prize `prize` (a `prizes` key);
         `multiply {cell, targets: [{cell, mult, from, to}]}` the multiply pot's coin multiplies other coins;
         `collect {cell, from, to}` the collect pot's coin adds every other prize to its own;
