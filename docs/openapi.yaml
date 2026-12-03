@@ -766,12 +766,12 @@ paths:
                     round_url: 'https://play.polarkast.example/rounds/rt_8f2c6a0e4b1d47359c7e2a5f9d3b6081'
                     expires_at: '2026-01-15T10:15:00.000Z'
                     transactions:
-                      - { transaction_id: 2d7f4b81-9c3e-4a06-b5d2-8e1a6f0c3b97, kind: bet, amount: 39976, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: 2d7f4b81-9c3e-4a06-b5d2-8e1a6f0c3b97, kind: bet, amount: 40000, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
                       - { transaction_id: a6c19e3f-0b52-4d87-9f1a-3e7b5c2d8064, kind: win, amount: 2500000, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
                     merge:
                       mode: loaded
                       bet: 100
-                      cost: 39976
+                      cost: 40000
                       win_x100: {donkey: 0, lines: 0, lode: 2500000, mine: 0}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
@@ -1395,7 +1395,7 @@ paths:
                       bagMultipliers: [1, 2, 3, 5, 10, 25]
                       motherLode: 5
                       cap: 2500000
-                      costs: {"ante": 200, "bonus": 10007, "loaded": 39976, "rich": 10004}
+                      costs: {"ante": 200, "bonus": 10000, "loaded": 40000, "rich": 10000}
                     bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
                     bet: 100
                     stake_limits: { min: 10, max: 1000000 }
@@ -1729,9 +1729,9 @@ paths:
                     round_id: 7e2a6c19-d84b-4f05-9b3e-1c5f8a0d2e74
                     mode: rich
                     bet: 100
-                    cost: 10004
+                    cost: 10000
                     payout: 1860
-                    balance: 991856
+                    balance: 991860
                     script: {"mode": "rich", "base": null, "mine": {"hacks": 8, "startBags": 0, "hack": [{"landed": [], "melts": [], "bags": 0, "gold": 0}, {"landed": [{"cell": 27, "size": 2, "value": 130}], "melts": [], "bags": 0, "gold": 130}, {"landed": [], "melts": [], "bags": 0, "gold": 130}, {"landed": [{"cell": 20, "size": 2, "value": 60}], "melts": [], "bags": 0, "gold": 190}, {"landed": [{"cell": 21, "size": 2, "value": 60}], "melts": [{"size": 2, "groups": [{"cells": [20, 21], "into": {"cell": 21, "size": 3, "value": 240}}]}], "bags": 1, "gold": 370}, {"landed": [], "melts": [], "bags": 1, "gold": 370}, {"landed": [{"cell": 28, "size": 2, "value": 60}], "melts": [{"size": 2, "groups": [{"cells": [27, 28], "into": {"cell": 28, "size": 3, "value": 380}}]}], "bags": 2, "gold": 620}, {"landed": [], "melts": [], "bags": 2, "gold": 620}], "gold": 620, "bags": 2, "multiplier": 3, "win": 1860}, "win": 1860, "lineWin": 0, "donkeyWin": 0, "mineWin": 1860, "lodeWin": 0, "triggered": true, "motherLode": false, "capped": false}
                 merge_lode:
                   summary: A loaded round in which a melt forms the Mother Lode, a size-5 nugget, which wins the rest of `cap` and ends the round
@@ -1739,10 +1739,10 @@ paths:
                     round_id: e93f0b6d-2a71-4c58-b1e4-8d6c3f9a0b27
                     mode: loaded
                     bet: 100
-                    cost: 39976
+                    cost: 40000
                     payout: 2500000
-                    balance: 3460024
-                    script: {"mode": "loaded", "base": null, "mine": {"hacks": 12, "startBags": 2, "hack": [{"landed": [{"cell": 27, "size": 1, "value": 40}], "melts": [], "bags": 2, "gold": 40}, {"landed": [{"cell": 5, "size": 1, "value": 20}, {"cell": 22, "size": 1, "value": 20}, {"cell": 25, "size": 2, "value": 80}], "melts": [{"size": 1, "groups": [{"cells": [22, 27], "into": {"cell": 22, "size": 2, "value": 120}}]}], "bags": 2, "gold": 220}, {"landed": [{"cell": 7, "size": 2, "value": 150}, {"cell": 16, "size": 1, "value": 20}, {"cell": 19, "size": 1, "value": 20}], "melts": [], "bags": 2, "gold": 410}, {"landed": [], "melts": [], "bags": 2, "gold": 410}, {"landed": [], "melts": [], "bags": 2, "gold": 410}, {"landed": [{"cell": 12, "size": 2, "value": 150}, {"cell": 14, "size": 1, "value": 40}, {"cell": 17, "size": 1, "value": 20}], "melts": [{"size": 1, "groups": [{"cells": [14, 19], "into": {"cell": 14, "size": 2, "value": 120}}, {"cells": [16, 17], "into": {"cell": 17, "size": 2, "value": 80}}]}, {"size": 2, "groups": [{"cells": [7, 12, 17, 22], "into": {"cell": 7, "size": 4, "value": 1000}}]}], "bags": 3, "gold": 1220}, {"landed": [{"cell": 0, "size": 1, "value": 20}, {"cell": 11, "size": 2, "value": 80}], "melts": [{"size": 1, "groups": [{"cells": [0, 5], "into": {"cell": 0, "size": 2, "value": 80}}]}], "bags": 3, "gold": 1360}, {"landed": [{"cell": 5, "size": 2, "value": 80}, {"cell": 6, "size": 2, "value": 80}, {"cell": 22, "size": 2, "value": 80}, {"cell": 23, "size": 1, "value": 20}], "melts": [{"size": 2, "groups": [{"cells": [0, 5, 6, 11], "into": {"cell": 6, "size": 4, "value": 640}}]}, {"size": 4, "groups": [{"cells": [6, 7], "into": {"cell": 7, "size": 5, "value": 3280}}]}], "bags": 5, "gold": 3580}], "gold": 3580, "bags": 5, "multiplier": 25, "win": 2500000}, "win": 2500000, "lineWin": 0, "donkeyWin": 0, "mineWin": 0, "lodeWin": 2500000, "triggered": true, "motherLode": true, "capped": true}
+                    balance: 3460000
+                    script: {"mode": "loaded", "base": null, "mine": {"hacks": 12, "startBags": 2, "hack": [{"landed": [{"cell": 0, "size": 1, "value": 80}, {"cell": 6, "size": 1, "value": 20}, {"cell": 13, "size": 2, "value": 150}], "melts": [], "bags": 2, "gold": 250}, {"landed": [{"cell": 23, "size": 2, "value": 150}], "melts": [], "bags": 2, "gold": 400}, {"landed": [{"cell": 2, "size": 1, "value": 20}, {"cell": 17, "size": 1, "value": 80}, {"cell": 24, "size": 1, "value": 20}], "melts": [], "bags": 2, "gold": 520}, {"landed": [{"cell": 19, "size": 3, "value": 380}], "melts": [], "bags": 2, "gold": 900}, {"landed": [], "melts": [], "bags": 2, "gold": 900}, {"landed": [{"cell": 3, "size": 1, "value": 40}], "melts": [{"size": 1, "groups": [{"cells": [2, 3], "into": {"cell": 3, "size": 2, "value": 120}}]}], "bags": 2, "gold": 1000}, {"landed": [{"cell": 10, "size": 1, "value": 40}], "melts": [], "bags": 2, "gold": 1040}, {"landed": [{"cell": 27, "size": 1, "value": 40}], "melts": [], "bags": 2, "gold": 1080}, {"landed": [{"cell": 8, "size": 2, "value": 80}, {"cell": 14, "size": 2, "value": 80}, {"cell": 18, "size": 1, "value": 20}, {"cell": 22, "size": 1, "value": 40}], "melts": [{"size": 1, "groups": [{"cells": [17, 18, 22, 27], "into": {"cell": 18, "size": 3, "value": 360}}]}, {"size": 2, "groups": [{"cells": [3, 8, 13, 14], "into": {"cell": 14, "size": 4, "value": 860}}]}, {"size": 3, "groups": [{"cells": [18, 19], "into": {"cell": 19, "size": 4, "value": 1480}}]}, {"size": 4, "groups": [{"cells": [14, 19], "into": {"cell": 14, "size": 5, "value": 4680}}]}], "bags": 5, "gold": 4990}], "gold": 4990, "bags": 5, "multiplier": 25, "win": 2500000}, "win": 2500000, "lineWin": 0, "donkeyWin": 0, "mineWin": 0, "lodeWin": 2500000, "triggered": true, "motherLode": true, "capped": true}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
