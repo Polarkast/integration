@@ -20,7 +20,7 @@ info:
       is written down and so a round can be played without the client, for example in the sandbox.
 
     ## Games
-    Every `game_id` belongs to one of eight families.
+    Every `game_id` belongs to one of twelve families.
     - Weighted (`stub`, the sandbox's test game): a bet, then one outcome from the game's table.
     - Hold-and-win (`four-star-dragons`) and pay-anywhere (`nova-forge`): the player picks a play amount (`bet`) from
       the session's `bets` and a round `mode`. A `base` round costs the play amount. A `buy` round starts the game's
@@ -51,7 +51,7 @@ info:
       the stake limits apply to it, the win is a whole number of hundredths of the play amount (`script.win`) never
       above `cap`, and the wallet win's `amount` is `floor(bet * script.win / 100)`. `buy` in a canals game is
       `INVALID_REQUEST`, as are `torrent`, `canal` and `flood` in any other game and `bonus` in a game that is not a canals,
-      offers, starbind, folds, climb, lean or merge game.
+      offers, starbind, folds, climb, lean, merge or auction game.
 
       Canals: nothing carries from round to round. The board is 7 by 7. Five or more of one paying symbol touching
       side to side are a cluster; it pays by its size, clears, and the symbols above fall and new ones drop in, until
@@ -210,6 +210,44 @@ info:
       the hacks and the bags it started with). A round never wins more than `cap`, and it ends at once when its running
       total reaches `cap`.
 
+    - Auction (`paddle-up`): the same play amount and `base` round, with four more modes instead of `buy`. `ante` is a
+      base round on which lot cards go up more often, costing `bet * costs.ante / 100`; `bonus`, `war` and `prime` play
+      the Auction at once and cost `bet * costs.bonus / 100` and so on. Every mode but `base` is offered only at play
+      amounts where that cost is a whole number of minor units (`bet * costs.<mode>` a multiple of 100), so that the
+      debit is never rounded; a round in another mode at any other play amount is `INVALID_REQUEST`. The payout is
+      rounded down to a whole minor unit: `script.win` is a multiple of 10, so the payout is exact at play amounts that
+      are multiples of 10 and can be up to one minor unit lower at others, where the return is that much below the game
+      sheet's. `costs` is in the game's display model (`/game/open`), in hundredths of the play amount, and the same
+      rules apply as for the games above: the wallet bet's `amount` is the round's cost, the stake limits apply to it,
+      the win is a whole number of hundredths of the play amount (`script.win`) never above `cap`, and the wallet win's
+      `amount` is `floor(bet * script.win / 100)`. `buy` in an auction game is `INVALID_REQUEST`, as are `war` and
+      `prime` in any other game. A play amount whose largest possible win, `floor(bet * cap / 100)`, is above the
+      largest amount a wallet call carries (2^53 - 1 minor units) is `INVALID_REQUEST` in every mode, before anything is
+      debited, and as a reward's `bet`.
+
+      Auction: nothing carries from round to round, and nothing about a lot, its price or the Auction is kept for the
+      player once the round is played. The board is 5 columns by 5 rows, a crowd of bidders. Each paying symbol (0 to
+      8) wins over neighbouring columns from column 0, on any rows (3,125 ways): 3, 4 or 5 columns win
+      `pays[symbol][columns - 3]` times the product of the symbol's cells on each of them. The phone bidder (9) is wild
+      for every paying symbol and never stands on column 0; the empty seat (11) pays nothing, is not wild and ends a
+      run. After the board is drawn, at most one lot card (10) goes up in each column, in place of one of its cells; it
+      pays nothing, is not wild and ends a run, and it names a car (an index into `cars.base`). Three or more lot cards
+      start the Auction, with their cars on their columns' turntables. A lot has a price step from 1 to 10, starting at
+      its car's `start`; `steps` holds the price of each step, and step 10 is a record. The Auction plays spin by spin,
+      columns 0 to 4 in order. A lot that stood on the stage when the spin began draws its paddles, +2, +1 or none, to
+      at most step 10: a lot that reaches step 10 sells at once as a record, and its column takes no more lots.
+      Otherwise the hammer may fall: a lot with late bids left (its car's `lateBids`) spends one and stays; any other
+      sells at its step's price and its column empties. A column that was empty when the spin began may take a new lot,
+      which acts from the next spin. Every sale wins its price times 1 + the records on the stage after it (a record
+      counts itself, and a record on a column to the left already counts for a sale later in the same spin). A lot's
+      price rises only by its own paddles, never because a symbol landed. The Auction ends after a spin that leaves no
+      unsold lot; at the fifth record (`recordNight`), Record Night, which wins what is left under `cap`; when the round
+      reaches `cap`; or after `maxSpins` spins, when every lot left sells at its current price times 1 + the records,
+      left to right (`script.auction.limitSales`). `bonus` is the Auction at once with 3 to 5 lots from `cars.base`, as
+      the lot cards start it; `war` the same with `cars.war` and its own paddles and hammer; `prime` puts a lot from
+      `cars.prime` on all five columns at once. A round never wins more than `cap`, and it ends at once when its running
+      total reaches `cap`.
+
     - Quincunx (`galton-99`, family galton): a ball-drop original on a Galton board. A round is one step: the player picks a `bet`, a number of `rows`
       (8 to 16) and a `risk` (`low`, `medium` or `high`), and a ball drops down the board. Its path is drawn with the
       round: at each row it goes left or right, and the slot it lands in (the number of right steps, 0 to `rows`)
@@ -261,8 +299,8 @@ info:
     precision, the games, the number of rounds, the bet of each round and an expiry. The operator chooses the
     `reward_id`; it is unique per operator, and creating the same reward again is safe (see Idempotency).
     - The bet must be a valid stake for every game of the reward, in `GET /v1/games` terms: within the currency's
-      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean or merge game, one of its `bets`; in a
-      climb, lean or merge game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
+      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge or auction game, one of its `bets`; in a
+      climb, lean, merge or auction game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
       when the reward is created; a later change to them does not affect a reward that exists.
     - The player plays the rounds in any of the reward's games, in a session of that player, currency and precision,
       until `expires_at`. `/game/open` lists the session's usable rewards and the game client plays one free round by
@@ -312,6 +350,10 @@ info:
     - A merge `/game/round` response is bounded by its board and the Mine's hacks (at most 20, each landing at most 30
       nuggets). Over 1,000,000 base and ante rounds and 200,000 of each bought mode, script included: a base or ante
       round 0.4 KiB (99% under 1.4 KiB), a bought round 1 to 2 KiB (99% under 2.7 KiB); the largest seen about 3.4 KiB.
+    - An auction `/game/round` response is bounded by `maxSpins`: at most five column plays a spin, under 1 KiB a spin,
+      so under 100 KiB at Paddle Up's 100 spins. Over 1,000,000 base and ante rounds and 200,000 of each bought mode,
+      script included: a base round 0.4 KiB (99% under 0.6 KiB), an ante round 0.5 KiB (99% under 2.3 KiB), a bought
+      round 5 to 7 KiB (99% under 21 KiB); the largest seen about 36 KiB.
     - A pay-anywhere `/game/round` response has no fixed bound short of the game's own (`maxTumbles` a spin,
       `maxFreeSpins` a feature), so a client accepts any size. Over 1,000,000 rounds of each mode, script included: a
       base or ante round 0.5 KiB (99% under 1.1 KiB, the largest seen about 17 KiB), a bought round 6 KiB (99% under
@@ -597,6 +639,11 @@ paths:
         lines, the donkey, the Mine and the Mother Lode. Its page shows the same, the round's key moments (the donkey
         carrying the board's gold home, the Mine opened by the carts or bought, the saddlebags filled, the Mother Lode,
         the cap reached) and how to replay it, as for a folds round. Fun rounds are not recorded and are never found.
+        An auction round has `auction` instead: its mode, play amount, the amount debited and the win split between the
+        ways, the Auction's sales and Record Night. Its page shows the same, the round's key moments (the Auction
+        started by the lot cards or bought, each late bid that stopped a hammer, each record, Record Night, the Auction
+        reaching its spin limit, the cap reached) and how to replay it, as for a folds round. Fun rounds are not
+        recorded and are never found.
         A free round (see Free rounds) has `reward_id`, no bet transaction, only its win, and a `cost` of 0.
       parameters:
         - name: X-Operator-Id
@@ -773,6 +820,20 @@ paths:
                       bet: 100
                       cost: 40000
                       win_x100: {donkey: 0, lines: 0, lode: 2500000, mine: 0}
+                auction:
+                  value:
+                    round_id: f04b7c28-9d1e-4a65-b3f0-6c8e2d5a9b17
+                    game_id: paddle-up
+                    round_url: 'https://play.polarkast.example/rounds/rt_8f2c6a0e4b1d47359c7e2a5f9d3b6081'
+                    expires_at: '2026-01-15T10:15:00.000Z'
+                    transactions:
+                      - { transaction_id: 8b3e1f60-2c7d-4a95-b0e4-7d9a1c6f2e53, kind: bet, amount: 40000, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: 1e7c4a92-6f0b-4d38-a5e1-9b2d8c0f7a46, kind: win, amount: 2500000, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
+                    auction:
+                      mode: prime
+                      bet: 100
+                      cost: 40000
+                      win_x100: {night: 2439000, sales: 61000, ways: 0}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -788,7 +849,7 @@ paths:
         Lists every game Polarkast offers that has an RTP, whether or not it is enabled for this operator, ordered by
         `game_id`. Each RTP variant of a game is its own `game_id` with its own `rtp`. The RTP comes from the game's
         math, the same source its certification uses: a weighted game's from its outcome table, a hold-and-win,
-        pay-anywhere, canals, offers, starbind, folds, climb, lean or merge game's from the verified simulation of each mode, a galton game's from its
+        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge or auction game's from the verified simulation of each mode, a galton game's from its
         multiplier tables, the same for every table. A game without an RTP is not listed.
         `enabled` says whether this operator can launch the game now. `stakes` has one entry per currency enabled for
         the operator, with the limits `/v1/launch` and `/game/round` apply; a reward's `bet` must be valid in them (see
@@ -1039,11 +1100,11 @@ paths:
         and the currency's `currency_symbol` when Polarkast has configured one.
         A galton game carries its display model (`game`, with the multiplier tables) and the operator's `stake_limits`, but
         no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
-        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean or merge game it also carries what the client needs to draw the game without its
+        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge or auction game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits.
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
-        ante round, a canals, offers, starbind, folds, climb, lean or merge round in any mode but `base` (and an offers `rare` round) only where
+        ante round, a canals, offers, starbind, folds, climb, lean, merge or auction round in any mode but `base` (and an offers `rare` round) only where
         its cost is a whole number of minor units (see Games).
         A money session also carries `rewards`: the player's rewards this session can play now (see Free rounds).
       security: []
@@ -1402,6 +1463,34 @@ paths:
                     server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
                     client_seed: polarkast
                     next_nonce: 0
+                auction:
+                  value:
+                    game_session_id: 2e9b5d14-7c3a-4f81-a6d0-1b8e4c7f3a95
+                    player_id: player-42
+                    game_id: paddle-up
+                    currency: EUR
+                    precision: 2
+                    balance: 1000000
+                    currency_symbol: '€'
+                    game:
+                      id: "paddle-up"
+                      version: 1
+                      kind: "auction"
+                      name: "Paddle Up"
+                      symbols: [{"id": 0, "key": "teal", "name": "Teal Paddle"}, {"id": 1, "key": "coral", "name": "Coral Paddle"}, {"id": 2, "key": "plum", "name": "Plum Paddle"}, {"id": 3, "key": "olive", "name": "Olive Paddle"}, {"id": 4, "key": "slate", "name": "Slate Paddle"}, {"id": 5, "key": "collector", "name": "Collector"}, {"id": 6, "key": "racer", "name": "Racer"}, {"id": 7, "key": "film_star", "name": "Film Star"}, {"id": 8, "key": "dealer", "name": "Dealer"}, {"id": 9, "key": "phone_bidder", "name": "Phone Bidder"}, {"id": 10, "key": "lot_card", "name": "Lot Card"}, {"id": 11, "key": "empty_seat", "name": "Empty Seat"}]
+                      pays: [[30, 50, 90], [30, 50, 90], [30, 60, 100], [40, 60, 100], [40, 70, 110], [60, 90, 180], [70, 100, 200], [80, 120, 240], [80, 160, 320]]
+                      steps: [100, 200, 400, 500, 800, 1000, 1200, 1800, 2400, 3000]
+                      cars: {"base": [{"lateBids": 0, "start": 1}, {"lateBids": 0, "start": 2}, {"lateBids": 0, "start": 3}, {"lateBids": 1, "start": 4}, {"lateBids": 1, "start": 5}, {"lateBids": 1, "start": 6}], "prime": [{"lateBids": 1, "start": 4}, {"lateBids": 1, "start": 5}, {"lateBids": 1, "start": 6}], "war": [{"lateBids": 1, "start": 1}, {"lateBids": 1, "start": 2}, {"lateBids": 1, "start": 3}, {"lateBids": 1, "start": 4}, {"lateBids": 1, "start": 5}, {"lateBids": 1, "start": 6}]}
+                      maxSpins: 100
+                      recordNight: 5
+                      cap: 2500000
+                      costs: {"ante": 200, "bonus": 10000, "prime": 40000, "war": 10000}
+                    bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
+                    bet: 100
+                    stake_limits: { min: 10, max: 1000000 }
+                    server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
+                    client_seed: polarkast
+                    next_nonce: 0
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/InvalidSession' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1488,6 +1577,13 @@ paths:
         spin (none for a bought round) with its board, line wins, nuggets, melts and what the donkey carried home, the
         Mine with each hack's nuggets and melts, and the win split (`lineWin`, `donkeyWin`, `mineWin`, `lodeWin`).
         `force_outcome` is not available (`INVALID_REQUEST`).
+        Auction games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is
+        `base` (the default), `ante`, `bonus`, `war` or `prime` (the last four only at play amounts where the cost is a
+        whole number of minor units, otherwise `INVALID_REQUEST`); the wallet bet is the round's `cost` (see Games), and
+        the stake limits apply to it. Nothing is kept between rounds. The response carries the round's `script`: the
+        base spin (none for a bought round) with its board, lot cards and ways wins, the Auction with its opening lots,
+        each spin's column plays (arrivals, paddles, late bids, sales and records), the limit sales and how it ended, and
+        the win split (`waysWin`, `auctionWin`, `nightWin`). `force_outcome` is not available (`INVALID_REQUEST`).
         Galton games: `bet` is any positive amount within the stake limits, `rows` is an integer from 8 to
         16 and `risk` is `low`, `medium` or `high`; all three are required. A bet whose largest possible
         payout, `bet * 100000 / 100` rounded up, is above 2^53-1, a `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
@@ -1495,10 +1591,10 @@ paths:
         or `risk` is `TRANSACTION_MISMATCH`. The wallet bet is `bet`, the stake limits apply to it, and the round is
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
         `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
-        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean or merge game, `starfall`, `bright`
-        or `totality` outside starbind games, `charged`, `deep` or `singularity` outside folds games, `wall`, `storm`,
-        `balcony` or `lastflight` outside climb games, `counter` or `brink` outside lean games, and `rich` or `loaded`
-        outside merge games are `INVALID_REQUEST`.
+        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge or auction game, `starfall`,
+        `bright` or `totality` outside starbind games, `charged`, `deep` or `singularity` outside folds games, `wall`,
+        `storm`, `balcony` or `lastflight` outside climb games, `counter` or `brink` outside lean games, `rich` or
+        `loaded` outside merge games, and `war` or `prime` outside auction games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
         rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -1527,6 +1623,7 @@ paths:
               climb_storm: { value: { game_session_id: 3f7a1c95-8d2e-4b60-a5f4-6e0c9b1d7a42, request_id: r11, bet: 100, mode: storm } }
               lean_counter: { value: { game_session_id: 9d4e2b70-5c18-4a63-8f9b-2e7a0c6d1b35, request_id: r12, bet: 100, mode: counter } }
               merge_loaded: { value: { game_session_id: 6b1e9d47-3a8c-4f20-b7d5-0e4c2a9f8136, request_id: r13, bet: 100, mode: loaded } }
+              auction_prime: { value: { game_session_id: 2e9b5d14-7c3a-4f81-a6d0-1b8e4c7f3a95, request_id: r14, bet: 100, mode: prime } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -1743,6 +1840,46 @@ paths:
                     payout: 2500000
                     balance: 3460000
                     script: {"mode": "loaded", "base": null, "mine": {"hacks": 12, "startBags": 2, "hack": [{"landed": [{"cell": 0, "size": 1, "value": 80}, {"cell": 6, "size": 1, "value": 20}, {"cell": 13, "size": 2, "value": 150}], "melts": [], "bags": 2, "gold": 250}, {"landed": [{"cell": 23, "size": 2, "value": 150}], "melts": [], "bags": 2, "gold": 400}, {"landed": [{"cell": 2, "size": 1, "value": 20}, {"cell": 17, "size": 1, "value": 80}, {"cell": 24, "size": 1, "value": 20}], "melts": [], "bags": 2, "gold": 520}, {"landed": [{"cell": 19, "size": 3, "value": 380}], "melts": [], "bags": 2, "gold": 900}, {"landed": [], "melts": [], "bags": 2, "gold": 900}, {"landed": [{"cell": 3, "size": 1, "value": 40}], "melts": [{"size": 1, "groups": [{"cells": [2, 3], "into": {"cell": 3, "size": 2, "value": 120}}]}], "bags": 2, "gold": 1000}, {"landed": [{"cell": 10, "size": 1, "value": 40}], "melts": [], "bags": 2, "gold": 1040}, {"landed": [{"cell": 27, "size": 1, "value": 40}], "melts": [], "bags": 2, "gold": 1080}, {"landed": [{"cell": 8, "size": 2, "value": 80}, {"cell": 14, "size": 2, "value": 80}, {"cell": 18, "size": 1, "value": 20}, {"cell": 22, "size": 1, "value": 40}], "melts": [{"size": 1, "groups": [{"cells": [17, 18, 22, 27], "into": {"cell": 18, "size": 3, "value": 360}}]}, {"size": 2, "groups": [{"cells": [3, 8, 13, 14], "into": {"cell": 14, "size": 4, "value": 860}}]}, {"size": 3, "groups": [{"cells": [18, 19], "into": {"cell": 19, "size": 4, "value": 1480}}]}, {"size": 4, "groups": [{"cells": [14, 19], "into": {"cell": 14, "size": 5, "value": 4680}}]}], "bags": 5, "gold": 4990}], "gold": 4990, "bags": 5, "multiplier": 25, "win": 2500000}, "win": 2500000, "lineWin": 0, "donkeyWin": 0, "mineWin": 0, "lodeWin": 2500000, "triggered": true, "motherLode": true, "capped": true}
+                auction:
+                  summary: A base spin that wins over ways, with one lot card, too few to start the Auction
+                  value:
+                    round_id: 5d2a9c71-3e8f-4b06-a1d4-9f7c2e0b6a38
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 80
+                    balance: 999980
+                    script: {"mode": "base", "base": {"grid": [10, 3, 2, 8, 6, 8, 5, 11, 0, 0, 6, 5, 2, 0, 8, 7, 3, 6, 7, 7, 11, 6, 3, 11, 2], "cards": [{"column": 0, "row": 0, "car": 0}], "wins": [{"symbol": 8, "length": 3, "ways": 1, "cells": [3, 5, 14], "win": 80}], "waysWin": 80}, "auction": null, "win": 80, "waysWin": 80, "auctionWin": 0, "nightWin": 0, "triggered": false, "recordNight": false, "capped": false}
+                auction_start:
+                  summary: A base spin whose three lot cards start the Auction; paddles raise the lots' prices, a late bid stops a hammer, and every lot sells
+                  value:
+                    round_id: c81f4e06-7a2d-4b93-8e5c-0d6b9a3f1e27
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 1000
+                    balance: 1000900
+                    script: {"mode": "base", "base": {"grid": [7, 7, 11, 6, 0, 2, 0, 11, 6, 11, 11, 8, 1, 11, 10, 10, 3, 5, 3, 6, 8, 10, 9, 7, 8], "cards": [{"column": 2, "row": 4, "car": 0}, {"column": 3, "row": 0, "car": 3}, {"column": 4, "row": 1, "car": 0}], "wins": [], "waysWin": 0}, "auction": {"opening": [{"column": 2, "car": 0, "step": 1, "lateBids": 0}, {"column": 3, "car": 3, "step": 4, "lateBids": 1}, {"column": 4, "car": 0, "step": 1, "lateBids": 0}], "spins": [{"columns": [{"column": 2, "arrived": null, "paddles": 0, "step": 1, "lateBid": false, "sale": {"price": 100, "fever": 1, "win": 100}, "record": false}, {"column": 3, "arrived": null, "paddles": 0, "step": 4, "lateBid": true, "sale": null, "record": false}, {"column": 4, "arrived": null, "paddles": 0, "step": 1, "lateBid": false, "sale": null, "record": false}], "records": 0, "total": 100}, {"columns": [{"column": 3, "arrived": null, "paddles": 0, "step": 4, "lateBid": false, "sale": {"price": 500, "fever": 1, "win": 500}, "record": false}, {"column": 4, "arrived": null, "paddles": 2, "step": 3, "lateBid": false, "sale": {"price": 400, "fever": 1, "win": 400}, "record": false}], "records": 0, "total": 1000}], "limitSales": [], "end": "allSold", "records": 0}, "win": 1000, "waysWin": 0, "auctionWin": 1000, "nightWin": 0, "triggered": true, "recordNight": false, "capped": false}
+                auction_war:
+                  summary: A war round, the Auction alone, in which a lot reaches step 10 and sells as a record, so a later sale is multiplied by 1 + the records
+                  value:
+                    round_id: 3a6e0d95-b14c-4f72-9d81-e5c2a7b0f364
+                    mode: war
+                    bet: 100
+                    cost: 10000
+                    payout: 7600
+                    balance: 997600
+                    script: {"mode": "war", "base": null, "auction": {"opening": [{"column": 0, "car": 4, "step": 5, "lateBids": 1}, {"column": 2, "car": 1, "step": 2, "lateBids": 1}, {"column": 3, "car": 2, "step": 3, "lateBids": 1}], "spins": [{"columns": [{"column": 0, "arrived": null, "paddles": 1, "step": 6, "lateBid": true, "sale": null, "record": false}, {"column": 2, "arrived": null, "paddles": 0, "step": 2, "lateBid": true, "sale": null, "record": false}, {"column": 3, "arrived": null, "paddles": 0, "step": 3, "lateBid": false, "sale": null, "record": false}], "records": 0, "total": 0}, {"columns": [{"column": 0, "arrived": null, "paddles": 2, "step": 8, "lateBid": false, "sale": null, "record": false}, {"column": 2, "arrived": null, "paddles": 0, "step": 2, "lateBid": false, "sale": null, "record": false}, {"column": 3, "arrived": null, "paddles": 0, "step": 3, "lateBid": true, "sale": null, "record": false}], "records": 0, "total": 0}, {"columns": [{"column": 0, "arrived": null, "paddles": 2, "step": 10, "lateBid": false, "sale": {"price": 3000, "fever": 2, "win": 6000}, "record": true}, {"column": 2, "arrived": null, "paddles": 1, "step": 3, "lateBid": false, "sale": {"price": 400, "fever": 2, "win": 800}, "record": false}, {"column": 3, "arrived": null, "paddles": 0, "step": 3, "lateBid": false, "sale": {"price": 400, "fever": 2, "win": 800}, "record": false}], "records": 1, "total": 7600}], "limitSales": [], "end": "allSold", "records": 1}, "win": 7600, "waysWin": 0, "auctionWin": 7600, "nightWin": 0, "triggered": true, "recordNight": false, "capped": false}
+                auction_night:
+                  summary: A prime round, the Auction at once on all five columns, that reaches the fifth record; Record Night wins the rest of `cap` and ends the round
+                  value:
+                    round_id: f04b7c28-9d1e-4a65-b3f0-6c8e2d5a9b17
+                    mode: prime
+                    bet: 100
+                    cost: 40000
+                    payout: 2500000
+                    balance: 3460000
+                    script: {"mode": "prime", "base": null, "auction": {"opening": [{"column": 0, "car": 1, "step": 5, "lateBids": 1}, {"column": 1, "car": 2, "step": 6, "lateBids": 1}, {"column": 2, "car": 1, "step": 5, "lateBids": 1}, {"column": 3, "car": 0, "step": 4, "lateBids": 1}, {"column": 4, "car": 1, "step": 5, "lateBids": 1}], "spins": [{"columns": [{"column": 0, "arrived": null, "paddles": 0, "step": 5, "lateBid": false, "sale": null, "record": false}, {"column": 1, "arrived": null, "paddles": 0, "step": 6, "lateBid": false, "sale": null, "record": false}, {"column": 2, "arrived": null, "paddles": 1, "step": 6, "lateBid": false, "sale": null, "record": false}, {"column": 3, "arrived": null, "paddles": 1, "step": 5, "lateBid": false, "sale": null, "record": false}, {"column": 4, "arrived": null, "paddles": 0, "step": 5, "lateBid": false, "sale": null, "record": false}], "records": 0, "total": 0}, {"columns": [{"column": 0, "arrived": null, "paddles": 0, "step": 5, "lateBid": false, "sale": null, "record": false}, {"column": 1, "arrived": null, "paddles": 0, "step": 6, "lateBid": false, "sale": null, "record": false}, {"column": 2, "arrived": null, "paddles": 0, "step": 6, "lateBid": false, "sale": null, "record": false}, {"column": 3, "arrived": null, "paddles": 2, "step": 7, "lateBid": false, "sale": null, "record": false}, {"column": 4, "arrived": null, "paddles": 0, "step": 5, "lateBid": true, "sale": null, "record": false}], "records": 0, "total": 0}, {"columns": [{"column": 0, "arrived": null, "paddles": 0, "step": 5, "lateBid": false, "sale": null, "record": false}, {"column": 1, "arrived": null, "paddles": 0, "step": 6, "lateBid": false, "sale": null, "record": false}, {"column": 2, "arrived": null, "paddles": 0, "step": 6, "lateBid": false, "sale": null, "record": false}, {"column": 3, "arrived": null, "paddles": 2, "step": 9, "lateBid": true, "sale": null, "record": false}, {"column": 4, "arrived": null, "paddles": 1, "step": 6, "lateBid": false, "sale": {"price": 1000, "fever": 1, "win": 1000}, "record": false}], "records": 0, "total": 1000}, {"columns": [{"column": 0, "arrived": null, "paddles": 2, "step": 7, "lateBid": false, "sale": null, "record": false}, {"column": 1, "arrived": null, "paddles": 2, "step": 8, "lateBid": false, "sale": null, "record": false}, {"column": 2, "arrived": null, "paddles": 2, "step": 8, "lateBid": false, "sale": null, "record": false}, {"column": 3, "arrived": null, "paddles": 1, "step": 10, "lateBid": false, "sale": {"price": 3000, "fever": 2, "win": 6000}, "record": true}, {"column": 4, "arrived": {"column": 4, "car": 2, "step": 6, "lateBids": 1}, "paddles": 0, "step": 6, "lateBid": false, "sale": null, "record": false}], "records": 1, "total": 7000}, {"columns": [{"column": 0, "arrived": null, "paddles": 2, "step": 9, "lateBid": true, "sale": null, "record": false}, {"column": 1, "arrived": null, "paddles": 0, "step": 8, "lateBid": false, "sale": null, "record": false}, {"column": 2, "arrived": null, "paddles": 1, "step": 9, "lateBid": false, "sale": null, "record": false}, {"column": 4, "arrived": null, "paddles": 2, "step": 8, "lateBid": true, "sale": null, "record": false}], "records": 1, "total": 7000}, {"columns": [{"column": 0, "arrived": null, "paddles": 0, "step": 9, "lateBid": false, "sale": null, "record": false}, {"column": 1, "arrived": null, "paddles": 0, "step": 8, "lateBid": false, "sale": null, "record": false}, {"column": 2, "arrived": null, "paddles": 0, "step": 9, "lateBid": true, "sale": null, "record": false}, {"column": 4, "arrived": null, "paddles": 2, "step": 10, "lateBid": false, "sale": {"price": 3000, "fever": 3, "win": 9000}, "record": true}], "records": 2, "total": 16000}, {"columns": [{"column": 0, "arrived": null, "paddles": 0, "step": 9, "lateBid": false, "sale": null, "record": false}, {"column": 1, "arrived": null, "paddles": 0, "step": 8, "lateBid": true, "sale": null, "record": false}, {"column": 2, "arrived": null, "paddles": 0, "step": 9, "lateBid": false, "sale": null, "record": false}], "records": 2, "total": 16000}, {"columns": [{"column": 0, "arrived": null, "paddles": 1, "step": 10, "lateBid": false, "sale": {"price": 3000, "fever": 4, "win": 12000}, "record": true}, {"column": 1, "arrived": null, "paddles": 2, "step": 10, "lateBid": false, "sale": {"price": 3000, "fever": 5, "win": 15000}, "record": true}, {"column": 2, "arrived": null, "paddles": 1, "step": 10, "lateBid": false, "sale": {"price": 3000, "fever": 6, "win": 18000}, "record": true}], "records": 5, "total": 2500000}], "limitSales": [], "end": "recordNight", "records": 5}, "win": 2500000, "waysWin": 0, "auctionWin": 61000, "nightWin": 2439000, "triggered": true, "recordNight": true, "capped": true}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
@@ -2084,6 +2221,7 @@ components:
         climb: { $ref: '#/components/schemas/ClimbRound' }
         lean: { $ref: '#/components/schemas/LeanRound' }
         merge: { $ref: '#/components/schemas/MergeRound' }
+        auction: { $ref: '#/components/schemas/AuctionRound' }
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Present only for a free round (see Free rounds), which has no bet transaction.
@@ -2238,6 +2376,24 @@ components:
             donkey: { type: integer, minimum: 0, description: "What the donkey carried home from the base board; 0 for a bought round." }
             mine: { type: integer, minimum: 0, description: "What the Mine paid, the wall's gold times the saddlebags' multiplier; 0 when it did not open or a Mother Lode ended it." }
             lode: { type: integer, minimum: 0, description: 'What a Mother Lode paid, the rest of `cap`; 0 when none formed.' }
+    AuctionRound:
+      type: object
+      description: Auction rounds only; absent for other games.
+      required: [mode, bet, cost, win_x100]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited, the bet transaction's `amount`; 0 for a free round.
+        win_x100:
+          type: object
+          description: The win split, in hundredths of the play amount, the script's `waysWin`, `auctionWin` and `nightWin`. The payout is `floor(bet * (ways + sales + night) / 100)`.
+          required: [ways, sales, night]
+          properties:
+            ways: { type: integer, minimum: 0, description: 'The ways wins of the base spin; 0 for a bought round.' }
+            sales: { type: integer, minimum: 0, description: "The Auction's sales, each its price times 1 + the records; 0 when the Auction did not start." }
+            night: { type: integer, minimum: 0, description: 'What Record Night paid, the rest of `cap`; 0 when there was none.' }
     HoldAndWinRound:
       type: object
       description: Hold-and-win rounds only; absent for other games.
@@ -2397,7 +2553,7 @@ components:
             reward's, and the reward is neither cancelled nor expired and has rounds left. Soonest `expires_at` first.
           items: { $ref: '#/components/schemas/OpenReward' }
         game:
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge and galton games only. The display model; `kind` tells the families apart.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction and galton games only. The display model; `kind` tells the families apart.
           oneOf:
             - $ref: '#/components/schemas/HoldAndWinGame'
             - $ref: '#/components/schemas/PayAnywhereGame'
@@ -2408,11 +2564,12 @@ components:
             - $ref: '#/components/schemas/ClimbGame'
             - $ref: '#/components/schemas/LeanGame'
             - $ref: '#/components/schemas/MergeGame'
+            - $ref: '#/components/schemas/AuctionGame'
             - $ref: '#/components/schemas/GaltonGame'
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean and merge games only. The play amounts this session may use, smallest first: the
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge and auction games only. The play amounts this session may use, smallest first: the
             operator's minimum stake for the currency, then every amount of 1, 2 or 5 times a power of ten minor units
             above it, up to the maximum stake, at most 16 amounts in all.
           minItems: 1
@@ -2420,10 +2577,10 @@ components:
           items: { $ref: '#/components/schemas/PositiveAmount' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean and merge games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, starfall or wall round in this game and currency when it is in `bets`, otherwise the smallest.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge and auction games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, starfall or wall round in this game and currency when it is in `bets`, otherwise the smallest.
         stake_limits:
           type: object
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
           required: [min, max]
           properties:
             min: { $ref: '#/components/schemas/PositiveAmount' }
@@ -2448,10 +2605,10 @@ components:
         request_id: { type: string, description: 'Idempotency key, unique per game session.' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean or merge round, which debits its `cost`.
+          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge or auction round, which debits its `cost`.
         mode:
           $ref: '#/components/schemas/RoundModeRequest'
-          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean and merge games; `bonus` for canals, offers, starbind, folds, climb, lean and merge games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged`, `deep` and `singularity` for folds games only; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only.
+          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge and auction games; `bonus` for canals, offers, starbind, folds, climb, lean, merge and auction games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged`, `deep` and `singularity` for folds games only; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -2471,7 +2628,7 @@ components:
           $ref: '#/components/schemas/GaltonRisk'
           description: Galton games only, required for them.
     GameRoundResponse:
-      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge` or `galton`). Their required fields and scripts differ, so a response matches only its own."
+      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction` or `galton`). Their required fields and scripts differ, so a response matches only its own."
       anyOf:
         - $ref: '#/components/schemas/WeightedRoundResponse'
         - $ref: '#/components/schemas/HoldAndWinRoundResponse'
@@ -2483,6 +2640,7 @@ components:
         - $ref: '#/components/schemas/ClimbRoundResponse'
         - $ref: '#/components/schemas/LeanRoundResponse'
         - $ref: '#/components/schemas/MergeRoundResponse'
+        - $ref: '#/components/schemas/AuctionRoundResponse'
         - $ref: '#/components/schemas/GaltonRoundResponse'
     WeightedRoundResponse:
       type: object
@@ -2645,6 +2803,22 @@ components:
         balance: { $ref: '#/components/schemas/Amount' }
         script: { $ref: '#/components/schemas/MergeScript' }
         reward: { $ref: '#/components/schemas/RoundReward' }
+    AuctionRoundResponse:
+      type: object
+      required: [round_id, mode, bet, cost, payout, balance, script]
+      properties:
+        round_id: { type: string, description: 'For a fun round, an id for the client only: it is never recorded.' }
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited by the wallet bet; 0 for a free round.
+        payout:
+          $ref: '#/components/schemas/Amount'
+          description: The amount credited by the wallet win, `floor(bet * script.win / 100)`.
+        balance: { $ref: '#/components/schemas/Amount' }
+        script: { $ref: '#/components/schemas/AuctionScript' }
+        reward: { $ref: '#/components/schemas/RoundReward' }
     GaltonRoundResponse:
       type: object
       required: [round_id, bet, payout, balance, script]
@@ -2681,11 +2855,11 @@ components:
         multiplier: { type: integer, minimum: 0, maximum: 100000, description: "The table's multiplier for `slot`, in hundredths of the bet." }
     RoundMode:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean and merge games; `bonus` in canals, offers, starbind, folds, climb, lean and merge games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged`, `deep` and `singularity` in folds games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games (see Games).'
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime]
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge and auction games; `bonus` in canals, offers, starbind, folds, climb, lean, merge and auction games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged`, `deep` and `singularity` in folds games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games (see Games).'
     RoundModeRequest:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, polish, rose]
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, polish, rose]
       description: A round request's mode, a `RoundMode`. `polish` and `rose` are the former spellings of `charged` and `singularity` and mean the same in any round request; they are kept so that a request made before Foldline was renamed can be retried as it was sent. Clients send `charged` and `singularity`.
     Pots:
       type: array
@@ -3347,7 +3521,7 @@ components:
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean and merge games only. The play amounts a session in this currency offers, as
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge and auction games only. The play amounts a session in this currency offers, as
             `/game/open`'s `bets`. A reward's `bet` for this game must be one of them.
           minItems: 1
           maxItems: 16
@@ -3373,7 +3547,7 @@ components:
         rounds: { type: integer, minimum: 1, maximum: 1000, description: The number of free rounds. }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean or merge round's play amount.
+          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge or auction round's play amount.
         expires_at:
           type: string
           format: date-time
@@ -4211,6 +4385,221 @@ components:
           items: { $ref: '#/components/schemas/MergeMeltStep' }
         bags: { type: integer, minimum: 0, maximum: 5, description: 'The saddlebags filled after the hack: one more for each melt that formed a nugget of size 3 or more, at most 5.' }
         gold: { type: integer, minimum: 0, description: "The wall's gold after the hack." }
+    AuctionGame:
+      type: object
+      description: |
+        Auction only. What the client draws and explains, without the engine: names, the win table, the price steps,
+        the cars each Auction puts on the turntables, the spin limit and the prices. Amounts (`pays`, `steps`, `cap`,
+        `costs`) are in hundredths of the play amount. It holds no column weights, lot card chances, car weights or
+        paddle, hammer and new lot chances; the game's RTP is on its game sheet. The board is 5 columns by 5 rows.
+      required: [kind, id, version, name, symbols, pays, steps, cars, maxSpins, recordNight, cap, costs]
+      properties:
+        kind: { type: string, const: auction }
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: "The game's version; rounds record it." }
+        name: { type: string }
+        symbols:
+          type: array
+          description: 'By symbol id: 0 to 4 the lows and 5 to 8 the highs, which win over ways; 9 the phone bidder, wild on columns 1 to 4; 10 the lot card and 11 the empty seat, which pay nothing and end a run.'
+          minItems: 12
+          maxItems: 12
+          items:
+            type: object
+            required: [id, key, name]
+            properties:
+              id: { type: integer, minimum: 0, maximum: 11 }
+              key: { type: string }
+              name: { type: string }
+        pays:
+          type: array
+          description: Per paying symbol (ids 0 to 8), what one way wins over 3, 4 and 5 columns from column 0.
+          minItems: 9
+          maxItems: 9
+          items: { type: array, minItems: 3, maxItems: 3, items: { type: integer, minimum: 10, multipleOf: 10 } }
+        steps:
+          type: array
+          description: The price of steps 1 to 10, rising; step 10 is a record.
+          minItems: 10
+          maxItems: 10
+          items: { type: integer, minimum: 10, multipleOf: 10 }
+        cars:
+          type: object
+          description: "The cars each Auction draws from, by index: a lot's `car` is an index into the table of the Auction it plays in (`base` for a lot card's Auction and `bonus`, `war` and `prime` for their own). Each car starts at step `start` and stops `lateBids` hammers before it sells."
+          required: [base, war, prime]
+          properties:
+            base: { $ref: '#/components/schemas/AuctionCars' }
+            war: { $ref: '#/components/schemas/AuctionCars' }
+            prime: { $ref: '#/components/schemas/AuctionCars' }
+        maxSpins: { type: integer, minimum: 1, maximum: 200, description: 'The most spins an Auction plays; then every lot left sells at its current price.' }
+        recordNight: { type: integer, const: 5, description: 'The records that make Record Night, which wins the rest of `cap`.' }
+        cap: { type: integer, minimum: 10, multipleOf: 10, description: "The limit on a round's total win. Record Night wins what is left under it." }
+        costs:
+          type: object
+          description: 'What each mode but `base` (100) costs. A mode is offered only at play amounts where `bet * cost` is a multiple of 100 (see Games).'
+          required: [ante, bonus, war, prime]
+          properties:
+            ante: { type: integer, minimum: 1 }
+            bonus: { type: integer, minimum: 1 }
+            war: { type: integer, minimum: 1 }
+            prime: { type: integer, minimum: 1 }
+    AuctionCars:
+      type: array
+      minItems: 1
+      maxItems: 64
+      items:
+        type: object
+        required: [start, lateBids]
+        properties:
+          start: { type: integer, minimum: 1, maximum: 9, description: The price step the car starts at. }
+          lateBids: { type: integer, minimum: 0, maximum: 2, description: The hammers it stops before it sells. }
+    AuctionScript:
+      type: object
+      description: |
+        One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
+        amount. Cells are `column * 5 + row` on the 5 by 5 board, column 0 first and row 0 at the top. A `base` or `ante`
+        round has a base spin, and the Auction when three or more lot cards started it; a bought round (`bonus`, `war`,
+        `prime`) is the Auction alone. The three parts add up to `win`.
+      required: [mode, base, auction, win, waysWin, auctionWin, nightWin, triggered, recordNight, capped]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        base:
+          description: 'The base spin; `null` for a bought round.'
+          oneOf:
+            - $ref: '#/components/schemas/AuctionBaseSpin'
+            - { type: 'null' }
+        auction:
+          description: 'The Auction; `null` when it did not start.'
+          oneOf:
+            - $ref: '#/components/schemas/AuctionStage'
+            - { type: 'null' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: '`waysWin + auctionWin + nightWin`, at most `cap`.' }
+        waysWin: { type: integer, minimum: 0, description: 'The ways wins, held to `cap`; 0 for a bought round.' }
+        auctionWin: { type: integer, minimum: 0, description: "The sales' wins, each held to what was left under `cap`." }
+        nightWin: { type: integer, minimum: 0, description: 'What Record Night paid: what was left under `cap`.' }
+        triggered: { type: boolean, description: 'The Auction played: three or more lot cards started it, or a bought round.' }
+        recordNight: { type: boolean, description: 'The Auction reached its fifth record; the round won `cap`.' }
+        capped: { type: boolean, description: 'The round reached `cap`, by its sales or by Record Night.' }
+    AuctionBaseSpin:
+      type: object
+      description: The base spin as it landed and played.
+      required: [grid, cards, wins, waysWin]
+      properties:
+        grid:
+          type: array
+          description: The symbol ids, by cell, with the lot cards (10) in place.
+          minItems: 25
+          maxItems: 25
+          items: { type: integer, minimum: 0, maximum: 11 }
+        cards:
+          type: array
+          description: The lot cards, in column order, at most one a column; three or more start the Auction.
+          maxItems: 5
+          items: { $ref: '#/components/schemas/AuctionCard' }
+        wins:
+          type: array
+          description: The ways wins, in symbol order; at most one a symbol.
+          maxItems: 9
+          items: { $ref: '#/components/schemas/AuctionWaysWin' }
+        waysWin: { type: integer, minimum: 0, description: 'The ways wins, held to `cap`.' }
+    AuctionCard:
+      type: object
+      description: A lot card on the base board.
+      required: [column, row, car]
+      properties:
+        column: { type: integer, minimum: 0, maximum: 4 }
+        row: { type: integer, minimum: 0, maximum: 4 }
+        car: { type: integer, minimum: 0, maximum: 63, description: 'Index into `cars.base`: the car it puts on its turntable.' }
+    AuctionWaysWin:
+      type: object
+      description: "One paying symbol's win: its run over neighbouring columns from column 0, over every way."
+      required: [symbol, length, ways, cells, win]
+      properties:
+        symbol: { type: integer, minimum: 0, maximum: 8 }
+        length: { type: integer, minimum: 3, maximum: 5, description: How many columns. }
+        ways: { type: integer, minimum: 1, maximum: 3125, description: "The product of the symbol's cells, wilds included, on each of those columns." }
+        cells:
+          type: array
+          description: The cells counted, the symbol's and the wilds', in cell order.
+          minItems: 3
+          maxItems: 25
+          items: { type: integer, minimum: 0, maximum: 24 }
+        win: { type: integer, minimum: 10, description: '`pays[symbol][length - 3] * ways`, before `cap`.' }
+    AuctionStage:
+      type: object
+      description: The Auction, spin by spin.
+      required: [opening, spins, limitSales, end, records]
+      properties:
+        opening:
+          type: array
+          description: The lots on the turntables before the first spin, in column order.
+          minItems: 3
+          maxItems: 5
+          items: { $ref: '#/components/schemas/AuctionLot' }
+        spins:
+          type: array
+          description: The spins, in order.
+          minItems: 1
+          maxItems: 200
+          items: { $ref: '#/components/schemas/AuctionSpin' }
+        limitSales:
+          type: array
+          description: "What the spin limit sold, left to right, after the last spin: each lot left at its current price times 1 + the records. Empty unless the Auction reached `maxSpins`; then `end` is `limit`, or `capped` when one of these sales reached `cap`."
+          maxItems: 5
+          items: { $ref: '#/components/schemas/AuctionColumnPlay' }
+        end:
+          type: string
+          enum: [allSold, recordNight, capped, limit]
+          description: "How the Auction ended: a spin left no unsold lot; the fifth record (Record Night); a sale brought the round to `cap`; or `maxSpins` spins were played and what was left sold."
+        records: { type: integer, minimum: 0, maximum: 5, description: Records on the stage at the end. }
+    AuctionLot:
+      type: object
+      description: A lot on a turntable.
+      required: [column, car, step, lateBids]
+      properties:
+        column: { type: integer, minimum: 0, maximum: 4 }
+        car: { type: integer, minimum: 0, maximum: 63, description: "Index into the Auction's `cars` table." }
+        step: { type: integer, minimum: 1, maximum: 9, description: "The price step it starts at, its car's `start`." }
+        lateBids: { type: integer, minimum: 0, maximum: 2, description: "The hammers it stops before it sells, its car's `lateBids`." }
+    AuctionSpin:
+      type: object
+      description: One Auction spin.
+      required: [columns, records, total]
+      properties:
+        columns:
+          type: array
+          description: The columns that did something, in column order (0 to 4); a column with no lot that took none, a record column, and the columns after a play that ended the Auction (Record Night or `cap`) are left out.
+          maxItems: 5
+          items: { $ref: '#/components/schemas/AuctionColumnPlay' }
+        records: { type: integer, minimum: 0, maximum: 5, description: Records on the stage after the spin. }
+        total: { type: integer, minimum: 0, description: 'What the Auction has won so far, Record Night included.' }
+    AuctionColumnPlay:
+      type: object
+      description: What one column did on one spin. A lot that arrives does nothing else that spin; a lot that stood draws its paddles, then sells as a record at step 10, or the hammer may fall.
+      required: [column, arrived, paddles, step, lateBid, sale, record]
+      properties:
+        column: { type: integer, minimum: 0, maximum: 4 }
+        arrived:
+          description: 'A new lot that arrived on this empty column; `null` otherwise.'
+          oneOf:
+            - $ref: '#/components/schemas/AuctionLot'
+            - { type: 'null' }
+        paddles: { type: integer, minimum: 0, maximum: 2, description: 'The paddles drawn: the step rose by this much, to at most 10.' }
+        step: { type: integer, minimum: 1, maximum: 10, description: "The lot's step after its paddles; an arrival's starting step." }
+        lateBid: { type: boolean, description: 'The hammer fell and the lot spent a late bid, so it stays.' }
+        sale:
+          description: 'The lot sold: at step 10 as a record, or when the hammer fell with no late bid left; `null` otherwise.'
+          oneOf:
+            - $ref: '#/components/schemas/AuctionSale'
+            - { type: 'null' }
+        record: { type: boolean, description: 'The lot reached step 10 and sold as a record; its column takes no more lots.' }
+    AuctionSale:
+      type: object
+      description: A sale.
+      required: [price, fever, win]
+      properties:
+        price: { type: integer, minimum: 10, description: "`steps[step - 1]`, the price at the lot's step." }
+        fever: { type: integer, minimum: 1, maximum: 6, description: '1 + the records on the stage after the sale (a record counts itself).' }
+        win: { type: integer, minimum: 0, description: '`price * fever`, held to what was left under `cap`.' }
     GaltonTables:
       type: object
       description: |

@@ -27,6 +27,7 @@
 - [rosewall.md](rosewall.md): the game Rosewall: what your wallet sees, play amounts, the two spins on which the Prince lands more often, the four ways into the Tower, fun mode.
 - [the-overhang.md](the-overhang.md): the game The Overhang: what your wallet sees, play amounts, the five modes, the bonus and the Hold, fun mode.
 - [nugget-ned.md](nugget-ned.md): the game Nugget Ned: what your wallet sees, play amounts, the five modes, the melting nuggets, the donkey and the Mine, fun mode.
+- [paddle-up.md](paddle-up.md): the game Paddle Up: what your wallet sees, play amounts, the five modes, the lot cards, the Auction and Record Night, fun mode.
 - [openapi.yaml](openapi.yaml): the spec. Consult it for every field, range and status.
 - [skills/integrate/SKILL.md](skills/integrate/SKILL.md): the same procedure as a skill.
 
