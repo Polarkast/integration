@@ -27,7 +27,7 @@ A play amount that could win more than a wallet call can carry is `INVALID_REQUE
 The game offers the minimum of your `stake_limits`, then steps of 1, 2 and 5 up to their maximum (spec: `GameOpenResponse.bets`). Ask your Polarkast contact to set them.
 
 ## Launch and rounds
-Launch it like any game ([launch.md](launch.md)). The page that `game_url` opens comes with the game's client, which is not released yet: until then, play the game over the API as in the check below. For a session that makes no wallet call, launch with `"mode": "fun"` (launch.md, Fun mode): it plays the same game. `POST /v1/round` describes each round in `court`: mode, play amount, cost and the win split between the base spin and The Game ([rounds.md](rounds.md)).
+Launch it like any game ([launch.md](launch.md)). `game_url` opens the game's page, which plays every round on the game server. For a session that makes no wallet call, launch with `"mode": "fun"` (launch.md, Fun mode): it plays the same game. `POST /v1/round` describes each round in `court`: mode, play amount, cost and the win split between the base spin and The Game ([rounds.md](rounds.md)).
 
 ## Check
 In the sandbox, launch it for your test player and open the session with the `t` of `game_url`, as in [sandbox.md](sandbox.md), steps 4 and 5. `/game/open` answers the play amounts (`bets`) and the prices (`game.costs`). Play a `base`, an `ante` and a `sun` round, each with a new `request_id`:
