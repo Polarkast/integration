@@ -19,7 +19,7 @@ The player picks one of five modes:
 | `fuses` | Full fuse box | The Blackout at once, with two signs held and five fuses. |
 | `half` | Half the street | The Blackout at once, with four signs held and eight fuses. |
 
-The names in the second column are working names. `GET /v1/games` has each mode's price (`cost_x100`) and RTP (`rtp`) ([catalog.md](catalog.md)).
+`GET /v1/games` has each mode's price (`cost_x100`) and RTP (`rtp`) ([catalog.md](catalog.md)).
 
 ## What your wallet sees
 One `/wallet/bet` and one `/wallet/win` per round, like any game ([wallet.md](wallet.md)); a free round makes only the win. The `amount` of the `/wallet/bet` is the round's cost: the play amount for a base round, and the play amount times the mode's price for the others (spec: `RivalsGame.costs`). Each of those is offered only at play amounts where its cost is a whole number of minor units, so the debit is never rounded (spec: section Games); another play amount in that mode is `INVALID_REQUEST`. Your `stake_limits` apply to the cost, so the game offers each mode only at play amounts whose cost is within your maximum. The `amount` of the `/wallet/win` is what the round won, rounded down to a whole minor unit; 0 closes a round that won nothing, and the whole of the Blackout, the whole street included, is in that one win. Every round stands alone: nothing carries from one to the next, and no sign, fuse or surge is kept for the player.
@@ -30,7 +30,7 @@ A play amount that could win more than a wallet call can carry is `INVALID_REQUE
 The game offers the minimum of your `stake_limits`, then steps of 1, 2 and 5 up to their maximum (spec: `GameOpenResponse.bets`). Ask your Polarkast contact to set them.
 
 ## Launch and rounds
-Launch it like any game ([launch.md](launch.md)). The page that `game_url` opens comes with the game's client, which is not released yet: until then, play the game over the API as in the check below. For a session that makes no wallet call, launch with `"mode": "fun"` (launch.md, Fun mode): it plays the same game. `POST /v1/round` describes each round in `rivals`: mode, play amount, cost and the win split between the normal spin, the Blackout's matches and the whole street ([rounds.md](rounds.md)).
+Launch it like any game ([launch.md](launch.md)). `game_url` opens the game's page, which plays every round on the game server. For a session that makes no wallet call, launch with `"mode": "fun"` (launch.md, Fun mode): it plays the same game. `POST /v1/round` describes each round in `rivals`: mode, play amount, cost and the win split between the normal spin, the Blackout's matches and the whole street ([rounds.md](rounds.md)).
 
 ## Check
 In the sandbox, launch it for your test player and open the session with the `t` of `game_url`, as in [sandbox.md](sandbox.md), steps 4 and 5. `/game/open` answers the play amounts (`bets`) and the prices (`game.costs`). Play a `base`, an `ante` and a `bonus` round, each with a new `request_id`:
