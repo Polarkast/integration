@@ -13,12 +13,12 @@ The player picks one of seven modes:
 
 | `mode` | Shown as | What it plays |
 |---|---|---|
-| `base` | Spin | One spin, with Spare/Strike carry spins and the Standard 10-Frame League Game on 3+ scatters. |
+| `base` | Roll | One roll, with Spare/Strike carry rolls and the Standard 10-Frame League Game on 3+ scatters. |
 | `hotlane` | Hot Lane | The same, with boosted Gold Pin and League Scatter chances. |
 | `strikeroll` | Strike Roll | Guaranteed Strike (3+ Gold Pins) and 2 carry spins, with no scatters. |
 | `bonus` | League Game | Standard 10-Frame League Game at once, from Frame 1 (0 pre-marked Strikes). |
 | `prolane` | Pro Lane | Pro Lane 10-Frame League Game at once, from Frame 1 (sharper ladder, 0 pre-marked Strikes). |
-| `turkey` | Turkey Start | Standard 10-Frame League Game at once, with Frames 1 to 3 pre-marked as Strikes. |
+| `turkey` | Opening Turkey | Standard 10-Frame League Game at once, with Frames 1 to 3 pre-marked as Strikes. |
 | `frontfour` | Front Four | Standard 10-Frame League Game at once, with Frames 1 to 4 pre-marked as Strikes. |
 
 `GET /v1/games` has each mode's price (`cost_x100`) and RTP (`rtp`) ([catalog.md](catalog.md)).
