@@ -20,7 +20,7 @@ info:
       is written down and so a round can be played without the client, for example in the sandbox.
 
     ## Games
-    Every `game_id` belongs to one of sixteen families.
+    Every `game_id` belongs to one of seventeen families.
     - Weighted (`stub`, the sandbox's test game): a bet, then one outcome from the game's table.
     - Hold-and-win (`four-star-dragons`) and pay-anywhere (`nova-forge`): the player picks a play amount (`bet`) from
       the session's `bets` and a round `mode`. A `base` round costs the play amount. A `buy` round starts the game's
@@ -418,6 +418,45 @@ info:
       strikes, Pro Lane with 0, Standard with 3, and Standard with 4). A round never wins more than `cap` and stops as
       `end: "capped"` as soon as it reaches `cap`.
 
+    - Scratch (`fairground-gold`): a scratch ticket with fixed ticket prices. The play amount (`bet`) is the paper
+      ticket's price, and it is one of the game's price list for the session's currency, never any other amount inside
+      the stake limits: the list is the display model's `prices` (`/game/open`) and the catalog's `bets`, the prices of
+      the list within the operator's stake limits. A currency the game has no list for, or none of whose prices is inside
+      the stake limits, cannot play it: `/v1/launch` in it is `NOT_AVAILABLE`, and the catalog leaves it out of the game's
+      `stakes`. Every price on a list is a multiple of 10 minor units. There are three modes, one ticket each: `base`, a
+      paper ticket, costs the play amount; `silver` starts on silver and costs `bet * costs.silver / 100`; `gold` starts on
+      gold and costs `bet * costs.gold / 100` (with Fairground Gold's costs 100, 600 and 14000: 1x, 6x and 140x). A play
+      amount not on the list is `INVALID_REQUEST` in every mode, and so is a mode whose cost is outside the stake limits;
+      both are refused before anything is debited. The same rules apply as for the games above: the wallet bet's `amount`
+      is the round's cost, the win is a whole number of hundredths of the play amount (`script.win`), a multiple of 10,
+      never above `cap`, and the wallet win's `amount` is `bet * script.win / 100`, always whole because the play amount is
+      a multiple of 10. A play amount whose largest possible win, `floor(bet * cap / 100)`, is above the largest amount a
+      wallet call carries (2^53 - 1 minor units) is `INVALID_REQUEST` in every mode, before anything is debited, and as a
+      reward's `bet`; no list carries one. `buy`, `ante` and `bonus` in a scratch game are `INVALID_REQUEST`, as are
+      `silver` and `gold` in any other game. A free round is a `base` round at a price on the list.
+
+      Scratch: nothing carries from round to round: no card, ticket or tier is ever kept for the player. A round plays
+      cards from the tier its mode starts on (`starts`; `tiers` are paper, silver and gold, in order): one card, then one
+      more each time a card steps up, until a card does not step; the last tier never steps. A card is 3 by 3, field
+      `row * 3 + col`, row 0 at the top, and every field is drawn alone from the tier's weights, in order 0 to 8: symbols 0
+      to 11 by `weights` on every tier, and on the last tier the crown (12) too, by `crown`. Nothing is placed: no layout is
+      chosen first. A card, in this order:
+      1. Three alike: each prize symbol (0 to 7) with `k` of 3 or more on the card wins `pays[symbol] * scale * kind[k - 3]`,
+         `scale` the tier's. Three or more crowns win `top`, once. Their sum is the card's trio win.
+      2. Badges, each once when the card has 3 or more of it, in this order. The mallet (the high striker): the puck rises
+         to one of `mallet.mults`, drawn by `mallet.weights`, and the card's trio win plus `mallet.base * scale` is
+         multiplied by it; that replaces the trio win. The wheel: one of its 12 fields, each equally likely: the first ten
+         win `wheel.prizes[field] * scale`, the last `wheel.goldFields` are gold fields, a step up on a tier that is not the
+         last and `wheel.bigField` on the last. The duck pond: the order of its 12 ducks, the nine prizes of `ducks.prizes`
+         and `ducks.stops` STOPs, is drawn when the card is: the ducks before the first STOP win their prizes, each
+         `* scale`. The player picks ducks in the client, and the picks change nothing. Tickets: a step up on a tier that is
+         not the last, `wheel.bigField` on the last.
+      3. A step up: at most one a card, after all its badges, even when the wheel and the tickets both step. The next card
+         is dealt on the next tier, in the same round, and played the same way; its wins add to what is won.
+      The round's win is the sum of its cards, held to `cap`: the round is played in full and `script.win` is the smaller
+      of the sum and `cap`, with `script.capped` when the cap cut it. All amounts are hundredths of the play amount (the
+      paper ticket's price), on every tier and in every mode.
+
     - Quincunx (`galton-99`, family galton): a ball-drop original on a Galton board. A round is one step: the player picks a `bet`, a number of `rows`
       (8 to 16) and a `risk` (`low`, `medium` or `high`), and a ball drops down the board. Its path is drawn with the
       round: at each row it goes left or right, and the slot it lands in (the number of right steps, 0 to `rows`)
@@ -470,8 +509,8 @@ info:
     precision, the games, the number of rounds, the bet of each round and an expiry. The operator chooses the
     `reward_id`; it is unique per operator, and creating the same reward again is safe (see Idempotency).
     - The bet must be a valid stake for every game of the reward, in `GET /v1/games` terms: within the currency's
-      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals or frames game, one of its `bets`; in a
-      climb, lean, merge, auction, court, ice, rivals or frames game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
+      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch game, one of its `bets` (for a scratch game, a price on its list); in a
+      climb, lean, merge, auction, court, ice, rivals, frames or scratch game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
       when the reward is created; a later change to them does not affect a reward that exists.
     - The player plays the rounds in any of the reward's games, in a session of that player, currency and precision,
       until `expires_at`. `/game/open` lists the session's usable rewards and the game client plays one free round by
@@ -537,6 +576,9 @@ info:
       line winning in both counts), so under 220 KiB at Sign War's 100 matches. Over 1,000,000 base and ante rounds and
       200,000 of each bought mode, script included: a base or ante round 0.5 KiB (99% under 0.8 and 2.5 KiB), a bought round
       2.7 to 4.1 KiB (99% under 5.8 KiB); the largest seen about 7.2 KiB.
+    - A scratch `/game/round` response is bounded: at most three cards (paper, silver and gold), each nine fields with
+      at most three trios and four bonus games, so under 4 KiB on the largest possible round; a typical round is about
+      0.4 KiB.
     - A frames `/game/round` response is bounded: at most 1 base trigger spin, 2 base carry spins and 12 League Game spins
       (10 frames plus 2 Frame-10 fill rolls), each with a 20-cell board and at most 20 line wins, so under 16 KiB even on the
       largest possible round; a typical base round is under 0.5 KiB and a League Game round about 4 to 7 KiB.
@@ -848,6 +890,11 @@ paths:
         round's key moments (a base Spare or Strike with its carry spins, the 10-Frame League Game starting from scatters or
         at once, each frame's mark and streak, Frame 10 fill rolls, a Perfect 300, the cap reached) and how to replay it, as
         for a folds round. Fun rounds are not recorded and are never found.
+        A scratch round has `scratch` instead: its mode, play amount, the amount debited and the win split between the
+        paper, silver and gold cards. Its page shows every card of the round in order with its fields, its three-alike
+        wins and each bonus game's outcome (the striker's multiplier, the wheel's field, the ducks up to the first STOP, the
+        tickets), the round's key moments (a bonus game, a step up, reaching gold, the big field, the top prize, the cap
+        reached) and how to replay it, as for a folds round. Fun rounds are not recorded and are never found.
         A free round (see Free rounds) has `reward_id`, no bet transaction, only its win, and a `cost` of 0.
       parameters:
         - name: X-Operator-Id
@@ -1094,6 +1141,20 @@ paths:
                       bet: 100
                       cost: 27500
                       win_x100: {base: 0, carry: 0, league: 50100, perfect300: 2449900}
+                scratch:
+                  value:
+                    round_id: 3e18fa0c-9c1e-45d7-b069-8b0d2f4a6e7b
+                    game_id: fairground-gold
+                    round_url: 'https://play.polarkast.example/rounds/rt_4c8e2a6f0b3d4917a5c7e9b1d3f5a7c9'
+                    expires_at: '2026-01-15T10:15:00.000Z'
+                    transactions:
+                      - { transaction_id: 5c29ab1d-0d2f-46e8-a17a-9c1e3a5b7f8c, kind: bet, amount: 14000, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: 6d3abc2e-1e3a-47f9-b28b-0d2f4b6c8a9d, kind: win, amount: 2500000, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
+                    scratch:
+                      mode: gold
+                      bet: 100
+                      cost: 14000
+                      win_x100: {cut: 406000, gold: 2906000, paper: 0, silver: 0}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1109,11 +1170,11 @@ paths:
         Lists every game Polarkast offers that has an RTP, whether or not it is enabled for this operator, ordered by
         `game_id`. Each RTP variant of a game is its own `game_id` with its own `rtp`. The RTP comes from the game's
         math, the same source its certification uses: a weighted game's from its outcome table, a hold-and-win,
-        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals or frames game's from the verified simulation of each mode, a galton game's from its
+        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch game's from the verified simulation of each mode, a galton game's from its
         multiplier tables, the same for every table. A game without an RTP is not listed.
         `enabled` says whether this operator can launch the game now. `stakes` has one entry per currency enabled for
         the operator, with the limits `/v1/launch` and `/game/round` apply; a reward's `bet` must be valid in them (see
-        Free rounds). A game being retired has an `end_date` while it is still listed.
+        Free rounds). A scratch game's `stakes` leave out a currency its price list cannot play (see Games). A game being retired has an `end_date` while it is still listed.
       parameters:
         - name: X-Operator-Id
           in: header
@@ -1360,7 +1421,7 @@ paths:
         and the currency's `currency_symbol` when Polarkast has configured one.
         A galton game carries its display model (`game`, with the multiplier tables) and the operator's `stake_limits`, but
         no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
-        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals or frames game it also carries what the client needs to draw the game without its
+        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits.
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
@@ -1881,6 +1942,38 @@ paths:
                     server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
                     client_seed: polarkast
                     next_nonce: 0
+                scratch:
+                  value:
+                    game_session_id: 5a2d8c61-3f9e-4b07-8d14-6c0e9b3a7f25
+                    player_id: player-42
+                    game_id: fairground-gold
+                    currency: EUR
+                    precision: 2
+                    balance: 1000000
+                    currency_symbol: '€'
+                    game:
+                      id: "fairground-gold"
+                      version: 1
+                      kind: "scratch"
+                      name: "Fairground Gold"
+                      symbols: [{"id": 0, "key": "popcorn", "name": "Popcorn"}, {"id": 1, "key": "candyFloss", "name": "Candy Floss"}, {"id": 2, "key": "toffee", "name": "Toffee Apple"}, {"id": 3, "key": "balloon", "name": "Balloon"}, {"id": 4, "key": "carousel", "name": "Carousel"}, {"id": 5, "key": "ferrisWheel", "name": "Ferris Wheel"}, {"id": 6, "key": "rollerCoaster", "name": "Roller Coaster"}, {"id": 7, "key": "star", "name": "Star"}, {"id": 8, "key": "wheel", "name": "Wheel"}, {"id": 9, "key": "duck", "name": "Duck"}, {"id": 10, "key": "mallet", "name": "Mallet"}, {"id": 11, "key": "ticket", "name": "Ticket"}, {"id": 12, "key": "crown", "name": "Crown"}]
+                      pays: [30, 40, 50, 80, 150, 250, 500, 1500]
+                      alike: [1, 3, 10, 30, 100, 300, 1000]
+                      tiers: [{"key": "paper", "scale": 1}, {"key": "silver", "scale": 5}, {"key": "gold", "scale": 25}]
+                      mallet: {"base": 100, "mults": [2, 3, 5, 10, 25]}
+                      wheel: {"bigField": 406000, "goldFields": 2, "prizes": [50, 80, 100, 150, 200, 250, 300, 500, 850, 1200]}
+                      ducks: {"prizes": [50, 50, 80, 100, 100, 150, 200, 300, 800], "stops": 3}
+                      top: 2500000
+                      cap: 2500000
+                      starts: {"base": 0, "gold": 2, "silver": 1}
+                      costs: {"base": 100, "gold": 14000, "silver": 600}
+                      prices: [100, 200, 500, 1000, 2500, 5000, 10000]
+                    bets: [100, 200, 500, 1000, 2500, 5000, 10000]
+                    bet: 100
+                    stake_limits: { min: 10, max: 1000000 }
+                    server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
+                    client_seed: polarkast
+                    next_nonce: 0
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/InvalidSession' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -2002,6 +2095,13 @@ paths:
         `script`: the base segment (`trigger` and `carries`, `null` for a bought League Game), the 10-Frame League Game
         (`variant`, `preStrikes`, `spins`, `frames` and `perfect300`, `null` when not played), the final `total` and how the
         round ended (`settled`, `perfect300` or `capped`). `force_outcome` is not available (`INVALID_REQUEST`).
+        Scratch games: `bet` is a price from the session's `bets`, the game's price list for the currency (otherwise
+        `INVALID_REQUEST`), and `mode` is `base` (the default), `silver` or `gold`; the wallet bet is the round's `cost`
+        (see Games), and the stake limits apply to it, so a mode whose cost is outside them is `INVALID_REQUEST`. Nothing is
+        kept between rounds. The response carries the round's `script`: the tier it started on, every card it played in
+        order (each card's nine fields, its three-alike wins, the mallet, the wheel, the duck pond and the tickets when they
+        played, and whether it stepped up), the round's `win` and whether the cap cut it. `force_outcome` is not available
+        (`INVALID_REQUEST`).
         Galton games: `bet` is any positive amount within the stake limits, `rows` is an integer from 8 to
         16 and `risk` is `low`, `medium` or `high`; all three are required. A bet whose largest possible
         payout, `bet * 100000 / 100` rounded up, is above 2^53-1, a `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
@@ -2009,12 +2109,13 @@ paths:
         or `risk` is `TRANSACTION_MISMATCH`. The wallet bet is `bet`, the stake limits apply to it, and the round is
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
         `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
-        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals or frames game, `starfall`,
+        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch game, `starfall`,
         `bright` or `totality` outside starbind games, `charged` or `singularity` outside folds games, `deep`
         outside folds and ice games, `wall`, `storm`, `balcony` or `lastflight` outside climb games, `counter` or `brink`
         outside lean games, `rich` or `loaded` outside merge games, `war` or `prime` outside auction games, `sun` outside
         court games, `thin` or `claws` outside ice games, `fuses` or `half` outside rivals games, and `hotlane`, `strikeroll`,
-        `prolane`, `turkey` or `frontfour` outside frames games are `INVALID_REQUEST`.
+        `prolane`, `turkey` or `frontfour` outside frames games, and `silver` or `gold` outside scratch games are
+        `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
         rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -2048,6 +2149,7 @@ paths:
               ice_thin: { value: { game_session_id: 3f8a6d21-0b5e-4c97-9d14-7e2c5a8b1f60, request_id: r16, bet: 100, mode: thin } }
               rivals_fuses: { value: { game_session_id: 1d7c4b90-6e2f-4a85-b3c8-5f9a0e7d2c46, request_id: r17, bet: 100, mode: fuses } }
               frames_strikeroll: { value: { game_session_id: 8b4e2f19-7a3c-4d60-9e51-2c8a7b4f1d30, request_id: r18, bet: 100, mode: strikeroll } }
+              scratch_gold: { value: { game_session_id: 5a2d8c61-3f9e-4b07-8d14-6c0e9b3a7f25, request_id: r19, bet: 100, mode: gold } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -2574,6 +2676,86 @@ paths:
                     payout: 2500000
                     balance: 3472500
                     script: {"mode": "frontfour", "base": null, "league": {"variant": "standard", "preStrikes": 4, "spins": [{"frame": 5, "isFill": false, "fillIndex": 0, "board": [2, 10, 0, 5, 7, 10, 4, 1, 2, 1, 3, 5, 2, 10, 4, 5, 10, 8, 7, 8], "lines": [{"line": 1, "symbol": 1, "count": 4, "win": 30}, {"line": 10, "symbol": 3, "count": 3, "win": 10}], "goldPins": 4, "mark": "strike", "rawWin": 40, "streak": 5, "multiplier": 8, "own": 800, "ownCredited": 800, "carryCredits": [{"frame": 3, "amount": 800}, {"frame": 4, "amount": 800}], "runningTotal": 2400}, {"frame": 6, "isFill": false, "fillIndex": 0, "board": [6, 8, 5, 1, 10, 5, 3, 8, 1, 6, 10, 2, 0, 1, 8, 7, 6, 8, 3, 10], "lines": [{"line": 8, "symbol": 6, "count": 3, "win": 30}, {"line": 19, "symbol": 5, "count": 3, "win": 20}], "goldPins": 3, "mark": "strike", "rawWin": 50, "streak": 6, "multiplier": 12, "own": 1200, "ownCredited": 1200, "carryCredits": [{"frame": 4, "amount": 1200}, {"frame": 5, "amount": 1200}], "runningTotal": 6000}, {"frame": 7, "isFill": false, "fillIndex": 0, "board": [8, 10, 0, 4, 3, 6, 6, 6, 2, 7, 0, 0, 10, 0, 5, 8, 2, 2, 10, 2], "lines": [], "goldPins": 3, "mark": "strike", "rawWin": 0, "streak": 7, "multiplier": 18, "own": 1800, "ownCredited": 1800, "carryCredits": [{"frame": 5, "amount": 1800}, {"frame": 6, "amount": 1800}], "runningTotal": 11400}, {"frame": 8, "isFill": false, "fillIndex": 0, "board": [1, 2, 10, 7, 10, 3, 6, 8, 8, 0, 3, 7, 10, 6, 8, 0, 10, 6, 5, 6], "lines": [{"line": 19, "symbol": 3, "count": 3, "win": 10}], "goldPins": 4, "mark": "strike", "rawWin": 10, "streak": 8, "multiplier": 25, "own": 2500, "ownCredited": 2500, "carryCredits": [{"frame": 6, "amount": 2500}, {"frame": 7, "amount": 2500}], "runningTotal": 18900}, {"frame": 9, "isFill": false, "fillIndex": 0, "board": [1, 3, 7, 8, 3, 10, 7, 3, 4, 6, 1, 4, 8, 6, 1, 10, 4, 0, 10, 4], "lines": [{"line": 4, "symbol": 1, "count": 3, "win": 10}, {"line": 16, "symbol": 1, "count": 5, "win": 250}], "goldPins": 3, "mark": "strike", "rawWin": 260, "streak": 9, "multiplier": 40, "own": 10400, "ownCredited": 10400, "carryCredits": [{"frame": 7, "amount": 10400}, {"frame": 8, "amount": 10400}], "runningTotal": 50100}, {"frame": 10, "isFill": false, "fillIndex": 0, "board": [1, 2, 10, 4, 1, 6, 3, 5, 3, 0, 2, 2, 3, 3, 0, 10, 0, 0, 1, 10], "lines": [], "goldPins": 3, "mark": "strike", "rawWin": 0, "streak": 10, "multiplier": 60, "own": 6000, "ownCredited": 2449900, "carryCredits": [], "runningTotal": 2500000}], "frames": [{"frame": 1, "mark": "strike", "preMarked": true, "own": 0, "carry": 0, "total": 0}, {"frame": 2, "mark": "strike", "preMarked": true, "own": 0, "carry": 0, "total": 0}, {"frame": 3, "mark": "strike", "preMarked": true, "own": 0, "carry": 800, "total": 800}, {"frame": 4, "mark": "strike", "preMarked": true, "own": 0, "carry": 2000, "total": 2000}, {"frame": 5, "mark": "strike", "preMarked": false, "own": 800, "carry": 3000, "total": 3800}, {"frame": 6, "mark": "strike", "preMarked": false, "own": 1200, "carry": 4300, "total": 5500}, {"frame": 7, "mark": "strike", "preMarked": false, "own": 1800, "carry": 12900, "total": 14700}, {"frame": 8, "mark": "strike", "preMarked": false, "own": 2500, "carry": 10400, "total": 12900}, {"frame": 9, "mark": "strike", "preMarked": false, "own": 10400, "carry": 0, "total": 10400}, {"frame": 10, "mark": "strike", "preMarked": false, "own": 2449900, "carry": 0, "total": 2449900}], "perfect300": true}, "total": 2500000, "end": "perfect300"}
+                scratch:
+                  summary: "A paper ticket with nothing"
+                  value:
+                    round_id: c7a1e3f5-2b4d-4e60-8f92-1a3c5e7b9d04
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 0
+                    balance: 999900
+                    script: {"mode": "base", "start": 0, "cards": [{"tier": 0, "fields": [1, 2, 4, 9, 3, 3, 7, 2, 1], "trios": [], "trioWin": 0, "mallet": null, "wheel": null, "ducks": null, "tickets": null, "step": false, "win": 0}], "win": 0, "capped": false}
+                scratch_trio:
+                  summary: "A paper ticket with three alike"
+                  value:
+                    round_id: d8b2f4a6-3c5e-4f71-9a03-2b4d6f8a0e15
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 40
+                    balance: 999940
+                    script: {"mode": "base", "start": 0, "cards": [{"tier": 0, "fields": [5, 7, 1, 7, 5, 1, 0, 1, 4], "trios": [{"symbol": 1, "count": 3, "win": 40}], "trioWin": 40, "mallet": null, "wheel": null, "ducks": null, "tickets": null, "step": false, "win": 40}], "win": 40, "capped": false}
+                scratch_mallet:
+                  summary: "Three mallets on a paper card with three alike: the high striker multiplies the three-alike win and its own base prize"
+                  value:
+                    round_id: e9c3a5b7-4d6f-4082-ab14-3c5e7a9b1f26
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 450
+                    balance: 1000350
+                    script: {"mode": "base", "start": 0, "cards": [{"tier": 0, "fields": [2, 4, 4, 10, 7, 10, 2, 2, 10], "trios": [{"symbol": 2, "count": 3, "win": 50}], "trioWin": 50, "mallet": {"mult": 3, "base": 100, "win": 450}, "wheel": null, "ducks": null, "tickets": null, "step": false, "win": 450}], "win": 450, "capped": false}
+                scratch_wheel:
+                  summary: "Three wheels on a paper card: the wheel stops on a prize field"
+                  value:
+                    round_id: fad4b6c8-5e7a-4193-bc25-4d6f8b0c2a37
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 50
+                    balance: 999950
+                    script: {"mode": "base", "start": 0, "cards": [{"tier": 0, "fields": [8, 4, 8, 4, 2, 7, 8, 5, 0], "trios": [], "trioWin": 0, "mallet": null, "wheel": {"field": 0, "outcome": "prize", "win": 50}, "ducks": null, "tickets": null, "step": false, "win": 50}], "win": 50, "capped": false}
+                scratch_ducks:
+                  summary: "Three ducks on a paper card: the duck pond pays the ducks before the first STOP"
+                  value:
+                    round_id: 0be5c7d9-6f8b-42a4-8d36-5e7a9c1d3b48
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 150
+                    balance: 1000050
+                    script: {"mode": "base", "start": 0, "cards": [{"tier": 0, "fields": [0, 4, 9, 9, 7, 3, 4, 0, 9], "trios": [], "trioWin": 0, "mallet": null, "wheel": null, "ducks": {"order": [4, 0, 10, 6, 11, 3, 2, 7, 1, 8, 9, 5], "won": 2, "win": 150}, "tickets": null, "step": false, "win": 150}], "win": 150, "capped": false}
+                scratch_ladder:
+                  summary: "A paper ticket that steps up to silver and on to gold within the same ticket"
+                  value:
+                    round_id: 1cf6d8ea-7a9c-43b5-9e47-6f8b0d2e4c59
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 80
+                    balance: 999980
+                    script: {"mode": "base", "start": 0, "cards": [{"tier": 0, "fields": [5, 11, 11, 3, 0, 3, 3, 11, 2], "trios": [{"symbol": 3, "count": 3, "win": 80}], "trioWin": 80, "mallet": null, "wheel": null, "ducks": null, "tickets": {"outcome": "step", "win": 0}, "step": true, "win": 80}, {"tier": 1, "fields": [2, 7, 3, 11, 4, 11, 4, 11, 5], "trios": [], "trioWin": 0, "mallet": null, "wheel": null, "ducks": null, "tickets": {"outcome": "step", "win": 0}, "step": true, "win": 0}, {"tier": 2, "fields": [2, 8, 1, 2, 3, 7, 4, 6, 1], "trios": [], "trioWin": 0, "mallet": null, "wheel": null, "ducks": null, "tickets": null, "step": false, "win": 0}], "win": 80, "capped": false}
+                scratch_big:
+                  summary: "A gold ticket whose wheel stops on a gold field: the big field"
+                  value:
+                    round_id: 2d07e9fb-8b0d-44c6-af58-7a9c1e3f5d6a
+                    mode: gold
+                    bet: 100
+                    cost: 14000
+                    payout: 406000
+                    balance: 1392000
+                    script: {"mode": "gold", "start": 2, "cards": [{"tier": 2, "fields": [8, 3, 8, 9, 8, 2, 1, 4, 7], "trios": [], "trioWin": 0, "mallet": null, "wheel": {"field": 11, "outcome": "big", "win": 406000}, "ducks": null, "tickets": null, "step": false, "win": 406000}], "win": 406000, "capped": false}
+                scratch_top:
+                  summary: "A gold ticket with three crowns: the top prize, and the round held to the cap"
+                  value:
+                    round_id: 3e18fa0c-9c1e-45d7-b069-8b0d2f4a6e7b
+                    mode: gold
+                    bet: 100
+                    cost: 14000
+                    payout: 2500000
+                    balance: 3486000
+                    script: {"mode": "gold", "start": 2, "cards": [{"tier": 2, "fields": [12, 12, 11, 11, 12, 2, 0, 2, 11], "trios": [{"symbol": 12, "count": 3, "win": 2500000}], "trioWin": 2500000, "mallet": null, "wheel": null, "ducks": null, "tickets": {"outcome": "big", "win": 406000}, "step": false, "win": 2906000}], "win": 2500000, "capped": true}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
@@ -2920,6 +3102,7 @@ components:
         ice: { $ref: '#/components/schemas/IceRound' }
         rivals: { $ref: '#/components/schemas/RivalsRound' }
         frames: { $ref: '#/components/schemas/FramesRound' }
+        scratch: { $ref: '#/components/schemas/ScratchRound' }
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Present only for a free round (see Free rounds), which has no bet transaction.
@@ -3164,6 +3347,27 @@ components:
             carry: { type: integer, minimum: 0, description: 'What the base carry spins added (line wins and carry copies); 0 when there were none.' }
             league: { type: integer, minimum: 0, description: 'What the 10-Frame League Game frames and fill rolls credited, excluding any Perfect 300 award.' }
             perfect300: { type: integer, minimum: 0, description: 'The Perfect 300 award (what was left under `cap` on the 10th consecutive Strike); 0 otherwise.' }
+    ScratchRound:
+      type: object
+      description: Scratch rounds only; absent for other games.
+      required: [mode, bet, cost, win_x100]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet:
+          $ref: '#/components/schemas/PositiveAmount'
+          description: The play amount, the paper ticket's price from the game's price list.
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited, the bet transaction's `amount`; 0 for a free round.
+        win_x100:
+          type: object
+          description: The win split, in hundredths of the play amount. The payout is `bet * (paper + silver + gold - cut) / 100`.
+          required: [paper, silver, gold, cut]
+          properties:
+            paper: { type: integer, minimum: 0, multipleOf: 10, description: 'What the paper card won; 0 when the round started higher.' }
+            silver: { type: integer, minimum: 0, multipleOf: 10, description: 'What the silver card won; 0 when the round did not play one.' }
+            gold: { type: integer, minimum: 0, multipleOf: 10, description: 'What the gold card won; 0 when the round did not reach gold.' }
+            cut: { type: integer, minimum: 0, multipleOf: 10, description: 'What the cap took off the cards'' sum; 0 unless the script is `capped`.' }
     HoldAndWinRound:
       type: object
       description: Hold-and-win rounds only; absent for other games.
@@ -3323,7 +3527,7 @@ components:
             reward's, and the reward is neither cancelled nor expired and has rounds left. Soonest `expires_at` first.
           items: { $ref: '#/components/schemas/OpenReward' }
         game:
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and galton games only. The display model; `kind` tells the families apart.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch and galton games only. The display model; `kind` tells the families apart.
           oneOf:
             - $ref: '#/components/schemas/HoldAndWinGame'
             - $ref: '#/components/schemas/PayAnywhereGame'
@@ -3339,22 +3543,24 @@ components:
             - $ref: '#/components/schemas/IceGame'
             - $ref: '#/components/schemas/RivalsGame'
             - $ref: '#/components/schemas/FramesGame'
+            - $ref: '#/components/schemas/ScratchGame'
             - $ref: '#/components/schemas/GaltonGame'
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and frames games only. The play amounts this session may use, smallest first: the
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and scratch games only. The play amounts this session may use, smallest first: the
             operator's minimum stake for the currency, then every amount of 1, 2 or 5 times a power of ten minor units
-            above it, up to the maximum stake, at most 16 amounts in all.
+            above it, up to the maximum stake, at most 16 amounts in all. A scratch game's are instead the prices of its
+            list for the session's currency (`game.prices`) that are inside the stake limits.
           minItems: 1
           maxItems: 16
           items: { $ref: '#/components/schemas/PositiveAmount' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and frames games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, starfall, wall or hotlane round in this game and currency when it is in `bets`, otherwise the smallest.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and scratch games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, starfall, wall, hotlane, silver or gold round in this game and currency when it is in `bets`, otherwise the smallest.
         stake_limits:
           type: object
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
           required: [min, max]
           properties:
             min: { $ref: '#/components/schemas/PositiveAmount' }
@@ -3379,10 +3585,10 @@ components:
         request_id: { type: string, description: 'Idempotency key, unique per game session.' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals or frames round, which debits its `cost`.
+          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch round, which debits its `cost`; a scratch round's is a price on the game's list.
         mode:
           $ref: '#/components/schemas/RoundModeRequest'
-          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice and rivals games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and frames games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds and ice games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only.
+          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice and rivals games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and frames games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds and ice games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only; `silver` and `gold` for scratch games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -3402,7 +3608,7 @@ components:
           $ref: '#/components/schemas/GaltonRisk'
           description: Galton games only, required for them.
     GameRoundResponse:
-      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames` or `galton`). Their required fields and scripts differ, so a response matches only its own."
+      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames`, `scratch` or `galton`). Their required fields and scripts differ, so a response matches only its own."
       anyOf:
         - $ref: '#/components/schemas/WeightedRoundResponse'
         - $ref: '#/components/schemas/HoldAndWinRoundResponse'
@@ -3419,6 +3625,7 @@ components:
         - $ref: '#/components/schemas/IceRoundResponse'
         - $ref: '#/components/schemas/RivalsRoundResponse'
         - $ref: '#/components/schemas/FramesRoundResponse'
+        - $ref: '#/components/schemas/ScratchRoundResponse'
         - $ref: '#/components/schemas/GaltonRoundResponse'
     WeightedRoundResponse:
       type: object
@@ -3661,6 +3868,24 @@ components:
         balance: { $ref: '#/components/schemas/Amount' }
         script: { $ref: '#/components/schemas/FramesScript' }
         reward: { $ref: '#/components/schemas/RoundReward' }
+    ScratchRoundResponse:
+      type: object
+      required: [round_id, mode, bet, cost, payout, balance, script]
+      properties:
+        round_id: { type: string, description: 'For a fun round, an id for the client only: it is never recorded.' }
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet:
+          $ref: '#/components/schemas/PositiveAmount'
+          description: The play amount, the paper ticket's price from the game's price list.
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited by the wallet bet; 0 for a free round.
+        payout:
+          $ref: '#/components/schemas/Amount'
+          description: The amount credited by the wallet win, `bet * script.win / 100`.
+        balance: { $ref: '#/components/schemas/Amount' }
+        script: { $ref: '#/components/schemas/ScratchScript' }
+        reward: { $ref: '#/components/schemas/RoundReward' }
     GaltonRoundResponse:
       type: object
       required: [round_id, bet, payout, balance, script]
@@ -3697,11 +3922,11 @@ components:
         multiplier: { type: integer, minimum: 0, maximum: 100000, description: "The table's multiplier for `slot`, in hundredths of the bet." }
     RoundMode:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice and rivals games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and frames games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds and ice games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games (see Games).'
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold]
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice and rivals games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and frames games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds and ice games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games; `silver` and `gold` in scratch games (see Games).'
     RoundModeRequest:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, polish, rose]
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, polish, rose]
       description: A round request's mode, a `RoundMode`. `polish` and `rose` are the former spellings of `charged` and `singularity` and mean the same in any round request; they are kept so that a request made before Foldline was renamed can be retried as it was sent. Clients send `charged` and `singularity`.
     Pots:
       type: array
@@ -4249,7 +4474,7 @@ components:
         name: { type: string }
         category:
           type: string
-          description: '`slots`, `originals` for a galton game, or `test` for the sandbox''s test game. Other categories may be added; treat one you do not know as `slots`.'
+          description: '`slots`, `originals` for a galton game, `scratch` for a scratch game, or `test` for the sandbox''s test game. Other categories may be added; treat one you do not know as `slots`.'
         rtp: { type: integer, minimum: 0, description: 'The return of a `base` round, from the game''s math.' }
         modes:
           type: array
@@ -4364,8 +4589,9 @@ components:
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and frames games only. The play amounts a session in this currency offers, as
-            `/game/open`'s `bets`. A reward's `bet` for this game must be one of them.
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and scratch games only. The play amounts a session in this currency offers, as
+            `/game/open`'s `bets`; for a scratch game, the prices of its list for this currency inside the stake limits. A
+            reward's `bet` for this game must be one of them.
           minItems: 1
           maxItems: 16
           items: { $ref: '#/components/schemas/PositiveAmount' }
@@ -4390,7 +4616,7 @@ components:
         rounds: { type: integer, minimum: 1, maximum: 1000, description: The number of free rounds. }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals or frames round's play amount.
+          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch round's play amount.
         expires_at:
           type: string
           format: date-time
@@ -6416,6 +6642,194 @@ components:
       description: "A symbol, by its id in the display model's `symbols` (0-8 paying, 9 `wild`, 10 `gold_pin`, 11 `league`)."
       minimum: 0
       maximum: 11
+    ScratchGame:
+      type: object
+      description: |
+        Scratch only. What the client draws and explains, without the engine: the 13 symbols, the three-alike table and
+        its factors (`alike`), the tiers and their scales, the mallet's multipliers, the wheel's prizes and gold fields, the big
+        field, the ducks' prizes and STOPs, the top prize, the cap, the tier each mode starts on, the mode prices and the
+        price list for the session's currency. Amounts (`pays`, `mallet.base`, `wheel.prizes`, `wheel.bigField`,
+        `ducks.prizes`, `top`, `cap`, `costs`) are in hundredths of the play amount, the paper ticket's price; a tier's
+        prizes are these times its `scale`. The game's RTP is on its game sheets. A card is 3 by 3; a field is
+        `row * 3 + col`, row 0 at the top.
+      required: [kind, id, version, name, symbols, pays, alike, tiers, mallet, wheel, ducks, top, cap, starts, costs, prices]
+      properties:
+        kind: { type: string, const: scratch }
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: "The game's version; rounds record it." }
+        name: { type: string }
+        symbols:
+          type: array
+          description: 'The 13 symbols, by id: 0 to 7 prize symbols, low to high; 8 `wheel`, 9 `duck`, 10 `mallet` and 11 `ticket`, the badges; 12 `crown`, on the last tier only.'
+          minItems: 13
+          maxItems: 13
+          items:
+            type: object
+            required: [id, key, name]
+            properties:
+              id: { $ref: '#/components/schemas/ScratchSymbol' }
+              key: { type: string }
+              name: { type: string }
+        pays:
+          type: array
+          description: What three alike of prize symbols 0 to 7 win on paper, in hundredths of the play amount.
+          minItems: 8
+          maxItems: 8
+          items: { type: integer, minimum: 10, multipleOf: 10 }
+        alike:
+          type: array
+          description: The factor for 3 to 9 alike of one prize symbol on a card; `k` alike win `pays[symbol] * scale * alike[k - 3]`.
+          minItems: 7
+          maxItems: 7
+          items: { type: integer, minimum: 1 }
+        tiers:
+          type: array
+          description: The tiers in order (Fairground Gold's paper, silver and gold); a card on a tier wins its prizes times `scale`. Only the last has crowns, and it never steps up.
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [key, scale]
+            properties:
+              key: { type: string }
+              scale: { type: integer, minimum: 1 }
+        mallet:
+          type: object
+          description: The high striker. Three mallets play it once; the card's trio win plus `base * scale` is multiplied by the puck's multiplier.
+          required: [base, mults]
+          properties:
+            base: { type: integer, minimum: 10, multipleOf: 10 }
+            mults: { type: array, minItems: 1, items: { type: integer, minimum: 1 }, description: 'The multipliers the puck can reach, low to high.' }
+        wheel:
+          type: object
+          description: The wheel. Three wheels spin it once; it has `prizes` plus `goldFields` fields, 12 in all, each equally likely.
+          required: [prizes, goldFields, bigField]
+          properties:
+            prizes: { type: array, maxItems: 12, items: { type: integer, minimum: 10, multipleOf: 10 }, description: 'The prize fields, from field 0, each won times `scale` (Fairground Gold has ten).' }
+            goldFields: { type: integer, minimum: 0, maximum: 12, description: 'The gold fields, the fields after the prizes: a step up, or `bigField` on the last tier.' }
+            bigField: { type: integer, minimum: 10, multipleOf: 10, description: 'The big field: what a gold field, and three tickets, win on the last tier. Not times `scale`.' }
+        ducks:
+          type: object
+          description: The duck pond. Three ducks play it once; its 12 ducks are the prizes and `stops` STOPs, in an order drawn with the card.
+          required: [prizes, stops]
+          properties:
+            prizes: { type: array, maxItems: 11, items: { type: integer, minimum: 10, multipleOf: 10 }, description: 'The prize ducks, from duck 0, each won times `scale` when it comes before the first STOP (Fairground Gold has nine).' }
+            stops: { type: integer, minimum: 1, maximum: 12, description: 'The STOPs, the ducks after the prizes (Fairground Gold has three).' }
+        top: { type: integer, minimum: 10, multipleOf: 10, description: 'The top prize: three or more crowns on a gold card.' }
+        cap: { type: integer, minimum: 10, multipleOf: 10, description: "The most a round wins, in hundredths of the play amount." }
+        starts:
+          type: object
+          description: The tier each mode's ticket starts on, an index into `tiers`.
+          required: [base, silver, gold]
+          properties:
+            base: { $ref: '#/components/schemas/ScratchTier' }
+            silver: { $ref: '#/components/schemas/ScratchTier' }
+            gold: { $ref: '#/components/schemas/ScratchTier' }
+        costs:
+          type: object
+          description: What a ticket of each mode costs, in hundredths of the play amount. Every price on the game's lists times every cost is a multiple of 100, so every debit is whole.
+          required: [base, silver, gold]
+          properties:
+            base: { type: integer, minimum: 1, maximum: 50000 }
+            silver: { type: integer, minimum: 1, maximum: 50000 }
+            gold: { type: integer, minimum: 1, maximum: 50000 }
+        prices:
+          type: array
+          description: The game's price list for the session's currency, in minor units, smallest first; every price a multiple of 10. The session's `bets` are those inside the stake limits.
+          minItems: 1
+          maxItems: 16
+          items: { type: integer, minimum: 10, multipleOf: 10 }
+    ScratchScript:
+      type: object
+      description: |
+        One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
+        amount. The round plays its cards in order from the tier its mode starts on: one card, then the next tier's each
+        time a card steps up, so at most one card a tier (three in Fairground Gold).
+      required: [mode, start, cards, win, capped]
+      properties:
+        mode: { type: string, enum: [base, silver, gold] }
+        start: { $ref: '#/components/schemas/ScratchTier' }
+        cards:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: { $ref: '#/components/schemas/ScratchCard' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "The round's win: the cards' wins added up, held to `cap`." }
+        capped: { type: boolean, description: "True when the cap cut the round's win." }
+    ScratchTier:
+      type: integer
+      minimum: 0
+      maximum: 7
+      description: "A tier, an index into the display model's `tiers` (Fairground Gold's 0 paper, 1 silver, 2 gold)."
+    ScratchCard:
+      type: object
+      description: One card, its fields and what each part won, in the order the rules play them.
+      required: [tier, fields, trios, trioWin, mallet, wheel, ducks, tickets, step, win]
+      properties:
+        tier: { $ref: '#/components/schemas/ScratchTier' }
+        fields:
+          type: array
+          description: 'The nine fields as they were drawn, `row * 3 + col`, row 0 at the top.'
+          minItems: 9
+          maxItems: 9
+          items: { $ref: '#/components/schemas/ScratchSymbol' }
+        trios:
+          type: array
+          description: 'Each prize symbol with three or more on the card, and three or more crowns (`top`, once).'
+          items:
+            type: object
+            required: [symbol, count, win]
+            properties:
+              symbol: { $ref: '#/components/schemas/ScratchSymbol' }
+              count: { type: integer, minimum: 3, maximum: 9 }
+              win: { type: integer, minimum: 10, multipleOf: 10 }
+        trioWin: { type: integer, minimum: 0, multipleOf: 10, description: "The trios' wins added up." }
+        mallet:
+          description: 'The high striker, when the card has three or more mallets; `null` otherwise. Its `win` replaces `trioWin` in the card''s win.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [mult, base, win]
+              properties:
+                mult: { type: integer, minimum: 1, description: 'The multiplier the puck reached.' }
+                base: { type: integer, minimum: 10, multipleOf: 10, description: '`mallet.base * scale`.' }
+                win: { type: integer, minimum: 10, multipleOf: 10, description: '`(trioWin + base) * mult`, held to what fits a 64-bit integer.' }
+        wheel:
+          description: 'The wheel, when the card has three or more wheels; `null` otherwise.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [field, outcome, win]
+              properties:
+                field: { type: integer, minimum: 0, maximum: 11, description: 'The field it stopped on: under the number of `wheel.prizes` a prize field, from there a gold field (Fairground Gold: 0 to 9 a prize, 10 and 11 gold).' }
+                outcome: { type: string, enum: [prize, step, big], description: '`prize` for a prize field; on a gold field `step` below the last tier and `big` on it.' }
+                win: { type: integer, minimum: 0, multipleOf: 10, description: '0 for a step.' }
+        ducks:
+          description: 'The duck pond, when the card has three or more ducks; `null` otherwise.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [order, won, win]
+              properties:
+                order: { type: array, minItems: 12, maxItems: 12, items: { type: integer, minimum: 0, maximum: 11 }, description: 'The twelve ducks in the order they come: under the number of `ducks.prizes` a prize duck (its index into them), from there a STOP (Fairground Gold: 0 to 8 a prize, 9 to 11 a STOP).' }
+                won: { type: integer, minimum: 0, maximum: 11, description: 'How many ducks come before the first STOP.' }
+                win: { type: integer, minimum: 0, multipleOf: 10 }
+        tickets:
+          description: 'Three or more tickets on the card; `null` otherwise.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [outcome, win]
+              properties:
+                outcome: { type: string, enum: [step, big], description: '`step` below the last tier, `big` (the big field) on it.' }
+                win: { type: integer, minimum: 0, multipleOf: 10, description: '0 for a step.' }
+        step: { type: boolean, description: 'True when the card stepped up: the next card is on the next tier.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "The card's win: `trioWin` (or the mallet's win when it played) plus the wheel's, the ducks' and the tickets'." }
+    ScratchSymbol:
+      type: integer
+      description: "A symbol, by its id in the display model's `symbols` (0-7 prize symbols, 8 `wheel`, 9 `duck`, 10 `mallet`, 11 `ticket`, 12 `crown`)."
+      minimum: 0
+      maximum: 12
     GaltonTables:
       type: object
       description: |
