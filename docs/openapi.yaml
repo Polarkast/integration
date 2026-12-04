@@ -20,7 +20,7 @@ info:
       is written down and so a round can be played without the client, for example in the sandbox.
 
     ## Games
-    Every `game_id` belongs to one of seventeen families.
+    Every `game_id` belongs to one of eighteen families.
     - Weighted (`stub`, the sandbox's test game): a bet, then one outcome from the game's table.
     - Hold-and-win (`four-star-dragons`) and pay-anywhere (`nova-forge`): the player picks a play amount (`bet`) from
       the session's `bets` and a round `mode`. A `base` round costs the play amount. A `buy` round starts the game's
@@ -51,7 +51,7 @@ info:
       the stake limits apply to it, the win is a whole number of hundredths of the play amount (`script.win`) never
       above `cap`, and the wallet win's `amount` is `floor(bet * script.win / 100)`. `buy` in a canals game is
       `INVALID_REQUEST`, as are `torrent`, `canal` and `flood` in any other game and `bonus` in a game that is not a canals,
-      offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals or frames game.
+      offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or rings game.
 
       Canals: nothing carries from round to round. The board is 7 by 7. Five or more of one paying symbol touching
       side to side are a cluster; it pays by its size, clears, and the symbols above fall and new ones drop in, until
@@ -457,6 +457,46 @@ info:
       of the sum and `cap`, with `script.capped` when the cap cut it. All amounts are hundredths of the play amount (the
       paper ticket's price), on every tier and in every mode.
 
+    - Rings (`subfloor`): the same play amount and `base` round, with four more modes instead of `buy`. `ante` is a base
+      round with subs and the Drop more often, costing `bet * costs.ante / 100`; `bonus`, `loud` and `heavy` play the Drop
+      at once and cost `bet * costs.bonus / 100` and so on (with Subfloor's costs 300, 10000, 32830 and 50000: 3x, 100x,
+      328.3x and 500x). Every mode but `base` is offered only at play amounts where that cost is a whole number of minor
+      units (`bet * costs.<mode>` a multiple of 100; with Subfloor's costs, `loud` at multiples of 10 and the others at
+      every play amount), so that the debit is never rounded; a round in another mode at any other play amount is
+      `INVALID_REQUEST`. The payout is rounded down to a whole minor unit: `script.win` is a multiple of 10, so the payout
+      is exact at play amounts that are multiples of 10 and can be up to one minor unit lower at others. `costs` is in the
+      game's display model (`/game/open`), in hundredths of the play amount, and the same rules apply as for the games
+      above: the wallet bet's `amount` is the round's cost, the stake limits apply to it, the win is a whole number of
+      hundredths of the play amount (`script.win`) never above `cap`, and the wallet win's `amount` is
+      `floor(bet * script.win / 100)`. `buy` in a rings game is `INVALID_REQUEST`, as are `loud` and `heavy` in any other
+      game. A play amount whose largest possible win, `floor(bet * cap / 100)`, is above the largest amount a wallet call
+      carries (2^53 - 1 minor units) is `INVALID_REQUEST` in every mode, before anything is debited, and as a reward's
+      `bet`. A free round is a `base` round.
+
+      Rings: nothing carries from round to round: no sub, value, ring or Drop is ever kept for the player. The floor is 6
+      reels by 5 rows; a tile is `reel * 5 + row`, row 0 at the top. Symbols 0 to 7 pay (0 to 3 the lows, 4 to 7 the highs,
+      7 the highest), 8 is the Sub and 9 the Air Horn. On each of `lines` a run of 3 to 6 of one paying symbol from reel 1,
+      left to right, wins `pays[symbol][run - 3]`; a Sub is wild on its own tile and a run of Subs alone wins as symbol 7;
+      an Air Horn stops every run and never substitutes; a line wins only its best run. A Sub carries a value, one of
+      `values`, drawn when it lands. It lights the tiles at square distance `k` from it (`max(|reel - r|, |row - w|) == k`;
+      `k = 0` is its own tile): that is its ring. A lit tile's value is the sum of the values of every ring on it, so
+      crossing rings add. A line win is its pay times the sum of the lit values on the tiles of its winning run, or times
+      1 when none of them is lit. A ring tile is never wild, rings never multiply each other and a Sub never moves.
+      1. The base spin (`base`, `ante`): 30 symbols land. Every Sub pulses once, lighting its own tile and the ring at
+         `k = 1` with its value, for this spin only, and the lines are counted. `triggerAt` Air Horns or more, anywhere,
+         start the Drop in the same round, with `dropSpins[horns - triggerAt]` spins (more Air Horns than the list covers
+         start its last entry). The base spin's Subs and their light end with it: the Drop starts on a dark floor.
+      2. The Drop: a Sub that lands stays on its tile for the rest of the Drop with its value, and only the other tiles
+         are drawn, so nothing lands on a Sub. Its `k` is the spins since it landed (0 on the spin it lands) and wraps to 0
+         once its ring has reached the edge of the floor farthest from it, so a ring always lights a tile. `retriggerAt`
+         Air Horns on a Drop spin add `retriggerSpins` spins, never past 200 in all. `bonus` is the Drop at once with
+         `boughtSpins` spins and no Sub; `loud` starts it with `loudSubs` Subs and `heavy` with `heavySubs`, on distinct
+         tiles, each landed on spin 0; `heavy` draws only values of 2 or more and lands new Subs about half as often.
+      3. Full Floor: every one of the 30 tiles lit in one spin doubles every lit value that spin. Double Floor: every
+         tile lit by two rings or more in one spin wins `cap`: the round's win becomes `cap` and the round ends, with no
+         line counted on that board. Both apply to any board, the base spin's pulse included.
+      A round never wins more than `cap`: the spin that brings its total there pays what is left and ends the round.
+
     - Quincunx (`galton-99`, family galton): a ball-drop original on a Galton board. A round is one step: the player picks a `bet`, a number of `rows`
       (8 to 16) and a `risk` (`low`, `medium` or `high`), and a ball drops down the board. Its path is drawn with the
       round: at each row it goes left or right, and the slot it lands in (the number of right steps, 0 to `rows`)
@@ -509,8 +549,8 @@ info:
     precision, the games, the number of rounds, the bet of each round and an expiry. The operator chooses the
     `reward_id`; it is unique per operator, and creating the same reward again is safe (see Idempotency).
     - The bet must be a valid stake for every game of the reward, in `GET /v1/games` terms: within the currency's
-      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch game, one of its `bets` (for a scratch game, a price on its list); in a
-      climb, lean, merge, auction, court, ice, rivals, frames or scratch game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
+      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch or rings game, one of its `bets` (for a scratch game, a price on its list); in a
+      climb, lean, merge, auction, court, ice, rivals, frames, scratch or rings game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
       when the reward is created; a later change to them does not affect a reward that exists.
     - The player plays the rounds in any of the reward's games, in a session of that player, currency and precision,
       until `expires_at`. `/game/open` lists the session's usable rewards and the game client plays one free round by
@@ -579,6 +619,10 @@ info:
     - A scratch `/game/round` response is bounded: at most three cards (paper, silver and gold), each nine fields with
       at most three trios and four bonus games, so under 4 KiB on the largest possible round; a typical round is about
       0.4 KiB.
+    - A rings `/game/round` response is bounded by the Drop's 200 spins: a spin is about 0.6 KiB and never more than
+      about 4 KiB (30 Subs on the floor and every line winning), so under 800 KiB. Over 200,000 base and ante rounds and
+      30,000 of each bought mode, script included: a base or ante round 0.6 to 0.7 KiB (99% under 0.9 and 6.8 KiB), a
+      bought round 6.5 to 9.6 KiB (99% under 16 KiB); the largest seen about 35 KiB.
     - A frames `/game/round` response is bounded: at most 1 base trigger spin, 2 base carry spins and 12 League Game spins
       (10 frames plus 2 Frame-10 fill rolls), each with a 20-cell board and at most 20 line wins, so under 16 KiB even on the
       largest possible round; a typical base round is under 0.5 KiB and a League Game round about 4 to 7 KiB.
@@ -895,6 +939,11 @@ paths:
         wins and each bonus game's outcome (the striker's multiplier, the wheel's field, the ducks up to the first STOP, the
         tickets), the round's key moments (a bonus game, a step up, reaching gold, the big field, the top prize, the cap
         reached) and how to replay it, as for a folds round. Fun rounds are not recorded and are never found.
+        A rings round has `rings` instead: its mode, play amount, the amount debited and the win split between the base
+        spin and the Drop. Its page shows the same, the base spin's and each Drop spin's line wins, lit tiles and running
+        total, the round's key moments (each Sub landing, the Drop starting from Air Horns or at once, a retrigger, a Full
+        Floor, the Double Floor, the cap reached) and how to replay it, as for a folds round. Fun rounds are not recorded
+        and are never found.
         A free round (see Free rounds) has `reward_id`, no bet transaction, only its win, and a `cost` of 0.
       parameters:
         - name: X-Operator-Id
@@ -1155,6 +1204,20 @@ paths:
                       bet: 100
                       cost: 14000
                       win_x100: {cut: 406000, gold: 2906000, paper: 0, silver: 0}
+                rings:
+                  value:
+                    round_id: 0d84c6e2-7b31-4e9f-a5d0-58c2f1a3b694
+                    game_id: subfloor
+                    round_url: 'https://play.polarkast.example/rounds/rt_6a0c1e9f4b2d7835e1c0a9f84d3b2e71'
+                    expires_at: '2026-01-15T10:15:00.000Z'
+                    transactions:
+                      - { transaction_id: 2c7e40b9-58d1-4a3f-9e06-b14f8a2d7c53, kind: bet, amount: 100, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: 91f3a6d8-0e2b-4c75-b8d9-3a5c7e1f0b24, kind: win, amount: 2600, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
+                    rings:
+                      mode: base
+                      bet: 100
+                      cost: 100
+                      win_x100: {base: 0, drop: 2600}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1170,7 +1233,7 @@ paths:
         Lists every game Polarkast offers that has an RTP, whether or not it is enabled for this operator, ordered by
         `game_id`. Each RTP variant of a game is its own `game_id` with its own `rtp`. The RTP comes from the game's
         math, the same source its certification uses: a weighted game's from its outcome table, a hold-and-win,
-        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch game's from the verified simulation of each mode, a galton game's from its
+        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch or rings game's from the verified simulation of each mode, a galton game's from its
         multiplier tables, the same for every table. A game without an RTP is not listed.
         `enabled` says whether this operator can launch the game now. `stakes` has one entry per currency enabled for
         the operator, with the limits `/v1/launch` and `/game/round` apply; a reward's `bet` must be valid in them (see
@@ -1421,11 +1484,11 @@ paths:
         and the currency's `currency_symbol` when Polarkast has configured one.
         A galton game carries its display model (`game`, with the multiplier tables) and the operator's `stake_limits`, but
         no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
-        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch game it also carries what the client needs to draw the game without its
+        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch or rings game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits.
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
-        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals or frames round in any mode but `base` (and an offers `rare` round) only where
+        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or rings round in any mode but `base` (and an offers `rare` round) only where
         its cost is a whole number of minor units (see Games).
         A money session also carries `rewards`: the player's rewards this session can play now (see Free rounds).
       security: []
@@ -1974,6 +2037,39 @@ paths:
                     server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
                     client_seed: polarkast
                     next_nonce: 0
+                rings:
+                  value:
+                    game_session_id: 4e8b2d71-9c3a-4f60-a5e1-0d7c6b3f9a28
+                    player_id: player-42
+                    game_id: subfloor
+                    currency: EUR
+                    precision: 2
+                    balance: 10000000
+                    currency_symbol: '€'
+                    game:
+                      id: "subfloor"
+                      version: 1
+                      kind: "rings"
+                      name: "Subfloor"
+                      symbols: [{"id": 0, "key": "jack", "name": "Jack plug"}, {"id": 1, "key": "cassette", "name": "Cassette"}, {"id": 2, "key": "wristband", "name": "Wristband"}, {"id": 3, "key": "tape", "name": "Gaffer tape"}, {"id": 4, "key": "headphones", "name": "Headphones"}, {"id": 5, "key": "vinyl", "name": "Vinyl record"}, {"id": 6, "key": "drum", "name": "Drum machine"}, {"id": 7, "key": "mixer", "name": "Mixer"}, {"id": 8, "key": "sub", "name": "Sub"}, {"id": 9, "key": "horn", "name": "Air Horn"}]
+                      lines: [[0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1], [2, 2, 2, 2, 2, 2], [3, 3, 3, 3, 3, 3], [4, 4, 4, 4, 4, 4], [0, 1, 2, 2, 1, 0], [4, 3, 2, 2, 3, 4], [1, 2, 3, 3, 2, 1], [3, 2, 1, 1, 2, 3], [0, 1, 0, 1, 0, 1], [4, 3, 4, 3, 4, 3], [1, 0, 1, 0, 1, 0], [3, 4, 3, 4, 3, 4], [2, 1, 2, 1, 2, 1], [2, 3, 2, 3, 2, 3], [0, 0, 1, 1, 2, 2], [4, 4, 3, 3, 2, 2], [2, 2, 1, 1, 0, 0], [2, 2, 3, 3, 4, 4], [1, 1, 2, 2, 3, 3]]
+                      pays: [[40, 70, 100, 170], [40, 70, 100, 170], [40, 100, 120, 250], [40, 100, 120, 250], [80, 170, 200, 420], [130, 200, 300, 680], [170, 340, 510, 1020], [210, 510, 820, 1700]]
+                      values: [1, 2, 3, 5]
+                      triggerAt: 3
+                      dropSpins: [10, 12, 15]
+                      retriggerAt: 3
+                      retriggerSpins: 5
+                      boughtSpins: 10
+                      loudSubs: 3
+                      heavySubs: 5
+                      cap: 2500000
+                      costs: {"ante": 300, "bonus": 10000, "heavy": 50000, "loud": 32830}
+                    bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
+                    bet: 100
+                    stake_limits: { min: 10, max: 1000000 }
+                    server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
+                    client_seed: polarkast
+                    next_nonce: 0
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/InvalidSession' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -2102,6 +2198,14 @@ paths:
         order (each card's nine fields, its three-alike wins, the mallet, the wheel, the duck pond and the tickets when they
         played, and whether it stepped up), the round's `win` and whether the cap cut it. `force_outcome` is not available
         (`INVALID_REQUEST`).
+        Rings games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is `base`
+        (the default), `ante`, `bonus`, `loud` or `heavy` (the last four only at play amounts where the cost is a whole
+        number of minor units, otherwise `INVALID_REQUEST`); the wallet bet is the round's `cost` (see Games), and the stake
+        limits apply to it. Nothing is kept between rounds. The response carries the round's `script`: the base spin (none
+        for a bought round) with its board, its Subs, its lit tiles and line wins, then the Drop with the Subs it started
+        with and each spin's board, Subs, light, line wins, Air Horns and running total, then the win split (`baseWin`,
+        `dropWin`) and whether the round reached the Double Floor or the cap. `force_outcome` is not available
+        (`INVALID_REQUEST`).
         Galton games: `bet` is any positive amount within the stake limits, `rows` is an integer from 8 to
         16 and `risk` is `low`, `medium` or `high`; all three are required. A bet whose largest possible
         payout, `bet * 100000 / 100` rounded up, is above 2^53-1, a `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
@@ -2109,13 +2213,13 @@ paths:
         or `risk` is `TRANSACTION_MISMATCH`. The wallet bet is `bet`, the stake limits apply to it, and the round is
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
         `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
-        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch game, `starfall`,
+        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch or rings game, `starfall`,
         `bright` or `totality` outside starbind games, `charged` or `singularity` outside folds games, `deep`
         outside folds and ice games, `wall`, `storm`, `balcony` or `lastflight` outside climb games, `counter` or `brink`
         outside lean games, `rich` or `loaded` outside merge games, `war` or `prime` outside auction games, `sun` outside
         court games, `thin` or `claws` outside ice games, `fuses` or `half` outside rivals games, and `hotlane`, `strikeroll`,
-        `prolane`, `turkey` or `frontfour` outside frames games, and `silver` or `gold` outside scratch games are
-        `INVALID_REQUEST`.
+        `prolane`, `turkey` or `frontfour` outside frames games, `silver` or `gold` outside scratch games, and `loud` or
+        `heavy` outside rings games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
         rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -2150,6 +2254,7 @@ paths:
               rivals_fuses: { value: { game_session_id: 1d7c4b90-6e2f-4a85-b3c8-5f9a0e7d2c46, request_id: r17, bet: 100, mode: fuses } }
               frames_strikeroll: { value: { game_session_id: 8b4e2f19-7a3c-4d60-9e51-2c8a7b4f1d30, request_id: r18, bet: 100, mode: strikeroll } }
               scratch_gold: { value: { game_session_id: 5a2d8c61-3f9e-4b07-8d14-6c0e9b3a7f25, request_id: r19, bet: 100, mode: gold } }
+              rings_loud: { value: { game_session_id: 4e8b2d71-9c3a-4f60-a5e1-0d7c6b3f9a28, request_id: r20, bet: 100, mode: loud } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -2756,6 +2861,76 @@ paths:
                     payout: 2500000
                     balance: 3486000
                     script: {"mode": "gold", "start": 2, "cards": [{"tier": 2, "fields": [12, 12, 11, 11, 12, 2, 0, 2, 11], "trios": [{"symbol": 12, "count": 3, "win": 2500000}], "trioWin": 2500000, "mallet": null, "wheel": null, "ducks": null, "tickets": {"outcome": "big", "win": 406000}, "step": false, "win": 2906000}], "win": 2500000, "capped": true}
+                rings:
+                  summary: "A base spin that wins nothing: no sub and too few Air Horns"
+                  value:
+                    round_id: 6f1d2c84-0b9e-4a57-93c1-2e8d7a4b5f60
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 0
+                    balance: 9999900
+                    script: {"mode": "base", "base": {"grid": [1, 3, 3, 3, 1, 0, 7, 4, 0, 2, 6, 5, 5, 1, 2, 5, 4, 5, 1, 0, 5, 3, 9, 0, 0, 1, 0, 4, 0, 2], "subs": [], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 1, "win": 0}, "drop": null, "win": 0, "baseWin": 0, "dropWin": 0, "triggered": false, "doubleFloor": false, "capped": false}
+                rings_pulse:
+                  summary: "A base spin whose sub pulses: it lights its own tile and the ring around it, and a line through them wins times the lit values on its run"
+                  value:
+                    round_id: a3e95b17-4c2d-4f08-b6a1-7d0c3e92f845
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 80
+                    balance: 9999980
+                    script: {"mode": "base", "base": {"grid": [3, 8, 6, 1, 2, 4, 1, 6, 1, 3, 3, 0, 1, 2, 2, 3, 0, 3, 1, 7, 6, 2, 7, 0, 1, 3, 6, 6, 7, 5], "subs": [{"cell": 1, "value": 1, "landed": 0, "k": 1}], "lit": [1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 19, "symbol": 1, "length": 3, "cells": [1, 6, 12], "multiplier": 2, "win": 80}], "horns": 0, "win": 80}, "drop": null, "win": 80, "baseWin": 80, "dropWin": 0, "triggered": false, "doubleFloor": false, "capped": false}
+                rings_drop:
+                  summary: "Three Air Horns start the Drop: subs land and stay, and their rings move out one tile a spin"
+                  value:
+                    round_id: 0d84c6e2-7b31-4e9f-a5d0-58c2f1a3b694
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 2600
+                    balance: 10002500
+                    script: {"mode": "base", "base": {"grid": [5, 5, 3, 1, 1, 7, 6, 2, 5, 1, 4, 5, 5, 5, 7, 6, 4, 0, 9, 3, 8, 7, 9, 4, 9, 0, 2, 1, 1, 1], "subs": [{"cell": 20, "value": 1, "landed": 0, "k": 1}], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 3, "win": 0}, "drop": {"spins": 10, "start": [], "spin": [{"grid": [3, 1, 2, 3, 0, 3, 0, 3, 0, 3, 0, 3, 1, 5, 2, 7, 0, 3, 6, 3, 5, 2, 5, 2, 3, 7, 5, 0, 0, 1], "subs": [], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 8, "symbol": 3, "length": 3, "cells": [3, 7, 11], "multiplier": 1, "win": 40}, {"line": 15, "symbol": 3, "length": 3, "cells": [0, 5, 11], "multiplier": 1, "win": 40}], "horns": 0, "landed": [], "win": 80, "spinsAdded": 0, "spinsLeft": 9, "total": 80, "capped": false}, {"grid": [4, 5, 3, 1, 5, 1, 3, 2, 2, 2, 1, 3, 2, 3, 0, 1, 0, 2, 0, 3, 2, 1, 8, 0, 4, 3, 1, 3, 1, 6], "subs": [{"cell": 22, "value": 3, "landed": 1, "k": 0}], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [22], "win": 0, "spinsAdded": 0, "spinsLeft": 8, "total": 80, "capped": false}, {"grid": [0, 7, 1, 1, 1, 0, 2, 0, 0, 3, 2, 0, 0, 0, 2, 5, 0, 3, 3, 8, 0, 5, 8, 0, 1, 0, 7, 3, 0, 5], "subs": [{"cell": 19, "value": 2, "landed": 2, "k": 0}, {"cell": 22, "value": 3, "landed": 1, "k": 1}], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 2, 0, 3, 0, 3, 0, 0, 3, 3, 3, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 15, "symbol": 0, "length": 5, "cells": [0, 5, 11, 16, 22], "multiplier": 3, "win": 300}], "horns": 0, "landed": [19], "win": 300, "spinsAdded": 0, "spinsLeft": 7, "total": 380, "capped": false}, {"grid": [3, 0, 1, 2, 7, 0, 0, 0, 2, 1, 0, 1, 0, 0, 3, 2, 1, 3, 5, 8, 4, 1, 8, 2, 1, 0, 1, 0, 3, 0], "subs": [{"cell": 19, "value": 2, "landed": 2, "k": 1}, {"cell": 22, "value": 3, "landed": 1, "k": 2}], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 5, 5, 3, 0, 0, 2, 3, 3, 0, 0, 2, 5, 3, 0, 0, 0, 3], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 1, 0, 0, 1, 1, 1, 0, 0, 1, 2, 1, 0, 0, 0, 1], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 7, "symbol": 0, "length": 3, "cells": [1, 7, 13], "multiplier": 5, "win": 200}, {"line": 19, "symbol": 0, "length": 3, "cells": [1, 6, 12], "multiplier": 3, "win": 120}], "horns": 0, "landed": [], "win": 320, "spinsAdded": 0, "spinsLeft": 6, "total": 700, "capped": false}, {"grid": [5, 3, 3, 0, 3, 1, 5, 1, 5, 0, 1, 2, 4, 2, 5, 3, 3, 2, 2, 8, 0, 2, 8, 1, 1, 0, 1, 1, 1, 0], "subs": [{"cell": 19, "value": 2, "landed": 2, "k": 2}, {"cell": 22, "value": 3, "landed": 1, "k": 3}], "lit": [0, 0, 0, 0, 0, 3, 3, 5, 5, 5, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 2, 2], "rings": [0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 5, "total": 700, "capped": false}, {"grid": [3, 1, 2, 4, 3, 2, 3, 2, 5, 6, 1, 0, 3, 2, 8, 4, 6, 0, 0, 8, 2, 1, 8, 0, 1, 1, 2, 2, 6, 0], "subs": [{"cell": 14, "value": 1, "landed": 5, "k": 0}, {"cell": 19, "value": 2, "landed": 2, "k": 3}, {"cell": 22, "value": 3, "landed": 1, "k": 4}], "lit": [3, 5, 5, 5, 5, 0, 2, 0, 0, 0, 0, 2, 0, 0, 1, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0], "rings": [1, 2, 2, 2, 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 5, "symbol": 3, "length": 3, "cells": [0, 6, 12], "multiplier": 5, "win": 200}, {"line": 18, "symbol": 2, "length": 3, "cells": [2, 7, 13], "multiplier": 5, "win": 200}], "horns": 0, "landed": [14], "win": 400, "spinsAdded": 0, "spinsLeft": 4, "total": 1100, "capped": false}, {"grid": [0, 3, 7, 7, 1, 1, 0, 2, 2, 3, 1, 1, 2, 1, 8, 0, 3, 4, 3, 8, 3, 0, 8, 3, 6, 2, 1, 0, 2, 3], "subs": [{"cell": 14, "value": 1, "landed": 5, "k": 1}, {"cell": 19, "value": 2, "landed": 2, "k": 4}, {"cell": 22, "value": 3, "landed": 1, "k": 0}], "lit": [2, 0, 0, 0, 0, 2, 0, 0, 1, 1, 2, 0, 0, 1, 0, 2, 0, 0, 1, 1, 2, 0, 3, 0, 0, 2, 0, 0, 0, 0], "rings": [1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 3, "total": 1100, "capped": false}, {"grid": [1, 2, 0, 2, 1, 3, 3, 3, 2, 2, 0, 0, 2, 0, 8, 2, 6, 0, 3, 8, 2, 0, 8, 0, 2, 0, 0, 2, 1, 3], "subs": [{"cell": 14, "value": 1, "landed": 5, "k": 2}, {"cell": 19, "value": 2, "landed": 2, "k": 0}, {"cell": 22, "value": 3, "landed": 1, "k": 1}], "lit": [0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 4, 3, 2, 0, 3, 1, 4, 1, 0, 3, 3, 3, 0], "rings": [0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1, 1, 0, 1, 1, 2, 1, 0, 1, 1, 1, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 2, "total": 1100, "capped": false}, {"grid": [1, 0, 1, 1, 2, 3, 2, 9, 1, 2, 2, 2, 3, 2, 8, 3, 2, 3, 1, 8, 3, 2, 8, 0, 6, 0, 2, 2, 4, 2], "subs": [{"cell": 14, "value": 1, "landed": 5, "k": 3}, {"cell": 19, "value": 2, "landed": 2, "k": 1}, {"cell": 22, "value": 3, "landed": 1, "k": 2}], "lit": [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 4, 3, 5, 5, 3, 1, 0, 2, 3, 3, 1, 0, 2, 5, 3, 1, 1, 1, 4], "rings": [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1, 2, 2, 1, 1, 0, 1, 1, 1, 1, 0, 1, 2, 1, 1, 1, 1, 2], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 4, "symbol": 2, "length": 4, "cells": [4, 9, 14, 19], "multiplier": 8, "win": 800}, {"line": 16, "symbol": 2, "length": 3, "cells": [4, 9, 13], "multiplier": 5, "win": 200}], "horns": 1, "landed": [], "win": 1000, "spinsAdded": 0, "spinsLeft": 1, "total": 2100, "capped": false}, {"grid": [3, 2, 2, 3, 3, 4, 0, 6, 4, 3, 2, 7, 0, 0, 8, 3, 2, 0, 3, 8, 2, 1, 8, 2, 0, 1, 5, 7, 2, 2], "subs": [{"cell": 14, "value": 1, "landed": 5, "k": 4}, {"cell": 19, "value": 2, "landed": 2, "k": 2}, {"cell": 22, "value": 3, "landed": 1, "k": 3}], "lit": [1, 0, 0, 0, 0, 4, 3, 5, 5, 5, 1, 0, 2, 0, 0, 1, 0, 2, 0, 0, 1, 0, 2, 0, 0, 1, 0, 2, 2, 2], "rings": [1, 0, 0, 0, 0, 2, 1, 2, 2, 2, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 4, "symbol": 3, "length": 4, "cells": [4, 9, 14, 19], "multiplier": 5, "win": 500}], "horns": 0, "landed": [], "win": 500, "spinsAdded": 0, "spinsLeft": 0, "total": 2600, "capped": false}], "fullFloors": 0, "doubleFloor": false, "win": 2600}, "win": 2600, "baseWin": 0, "dropWin": 2600, "triggered": true, "doubleFloor": false, "capped": false}
+                rings_retrigger:
+                  summary: "A bought Drop in which three Air Horns on a spin add five more spins"
+                  value:
+                    round_id: c95a0f3d-2e64-4b18-8f7c-1a6d4e0b3c27
+                    mode: bonus
+                    bet: 100
+                    cost: 10000
+                    payout: 2090
+                    balance: 9992090
+                    script: {"mode": "bonus", "base": null, "drop": {"spins": 10, "start": [], "spin": [{"grid": [2, 5, 2, 2, 0, 3, 2, 0, 2, 2, 2, 4, 4, 3, 4, 3, 3, 1, 0, 3, 3, 6, 1, 3, 0, 0, 0, 3, 3, 3], "subs": [], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 9, "symbol": 2, "length": 3, "cells": [0, 6, 10], "multiplier": 1, "win": 40}], "horns": 0, "landed": [], "win": 40, "spinsAdded": 0, "spinsLeft": 9, "total": 40, "capped": false}, {"grid": [0, 0, 1, 2, 6, 3, 1, 0, 1, 1, 6, 9, 1, 0, 3, 3, 0, 2, 1, 3, 2, 0, 1, 1, 6, 1, 0, 1, 3, 1], "subs": [], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 7, "symbol": 0, "length": 3, "cells": [1, 7, 13], "multiplier": 1, "win": 40}, {"line": 13, "symbol": 1, "length": 3, "cells": [2, 6, 12], "multiplier": 1, "win": 40}, {"line": 14, "symbol": 1, "length": 5, "cells": [2, 8, 12, 18, 22], "multiplier": 1, "win": 100}], "horns": 1, "landed": [], "win": 180, "spinsAdded": 0, "spinsLeft": 8, "total": 220, "capped": false}, {"grid": [2, 1, 3, 2, 0, 7, 3, 3, 4, 1, 1, 0, 4, 1, 2, 1, 2, 1, 2, 1, 1, 0, 2, 1, 0, 1, 6, 4, 2, 6], "subs": [], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 7, "total": 220, "capped": false}, {"grid": [3, 3, 2, 0, 1, 2, 0, 6, 9, 0, 0, 0, 4, 1, 0, 2, 1, 0, 3, 1, 3, 1, 6, 3, 3, 0, 3, 2, 0, 2], "subs": [], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 1, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 6, "total": 220, "capped": false}, {"grid": [0, 0, 9, 3, 3, 2, 1, 0, 9, 2, 3, 2, 0, 1, 2, 6, 2, 7, 1, 9, 2, 1, 1, 1, 0, 2, 3, 3, 0, 2], "subs": [], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 3, "landed": [], "win": 0, "spinsAdded": 5, "spinsLeft": 10, "total": 220, "capped": false}, {"grid": [9, 2, 9, 6, 3, 0, 0, 0, 4, 3, 3, 0, 2, 0, 1, 6, 4, 6, 1, 4, 1, 1, 7, 7, 3, 4, 1, 0, 3, 3], "subs": [], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 2, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 9, "total": 220, "capped": false}, {"grid": [0, 0, 1, 3, 1, 2, 1, 1, 4, 2, 7, 7, 5, 1, 2, 1, 0, 4, 1, 1, 2, 0, 0, 1, 4, 3, 0, 3, 0, 4], "subs": [], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 18, "symbol": 1, "length": 4, "cells": [2, 7, 13, 18], "multiplier": 1, "win": 70}], "horns": 0, "landed": [], "win": 70, "spinsAdded": 0, "spinsLeft": 8, "total": 290, "capped": false}, {"grid": [1, 2, 6, 6, 3, 1, 0, 1, 9, 0, 3, 0, 0, 4, 3, 2, 3, 2, 3, 1, 1, 4, 3, 4, 1, 0, 4, 8, 4, 1], "subs": [{"cell": 27, "value": 1, "landed": 7, "k": 0}], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 1, "landed": [27], "win": 0, "spinsAdded": 0, "spinsLeft": 7, "total": 290, "capped": false}, {"grid": [1, 6, 3, 0, 2, 6, 8, 5, 1, 2, 1, 3, 0, 1, 6, 1, 0, 2, 1, 1, 3, 3, 0, 3, 2, 3, 0, 8, 4, 2], "subs": [{"cell": 6, "value": 1, "landed": 8, "k": 0}, {"cell": 27, "value": 1, "landed": 7, "k": 1}], "lit": [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 0, 1, 0], "rings": [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 0, 1, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 9, "symbol": 1, "length": 3, "cells": [0, 6, 10], "multiplier": 1, "win": 40}], "horns": 0, "landed": [6], "win": 40, "spinsAdded": 0, "spinsLeft": 6, "total": 330, "capped": false}, {"grid": [0, 7, 1, 1, 1, 1, 8, 0, 1, 0, 3, 3, 3, 3, 0, 1, 0, 2, 2, 0, 2, 2, 3, 1, 0, 4, 2, 8, 0, 0], "subs": [{"cell": 6, "value": 1, "landed": 8, "k": 1}, {"cell": 27, "value": 1, "landed": 7, "k": 2}], "lit": [1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1], "rings": [1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 5, "total": 330, "capped": false}, {"grid": [1, 1, 2, 1, 0, 9, 8, 3, 2, 2, 0, 2, 0, 2, 0, 3, 0, 2, 4, 0, 0, 3, 2, 3, 4, 6, 2, 8, 0, 2], "subs": [{"cell": 6, "value": 1, "landed": 8, "k": 2}, {"cell": 27, "value": 1, "landed": 7, "k": 3}], "lit": [0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 1, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 4, "total": 330, "capped": false}, {"grid": [1, 1, 2, 3, 0, 1, 8, 2, 0, 1, 8, 4, 3, 2, 1, 2, 6, 3, 8, 0, 2, 4, 1, 3, 3, 3, 0, 8, 0, 0], "subs": [{"cell": 6, "value": 1, "landed": 8, "k": 3}, {"cell": 10, "value": 1, "landed": 11, "k": 0}, {"cell": 18, "value": 3, "landed": 11, "k": 0}, {"cell": 27, "value": 1, "landed": 7, "k": 4}], "lit": [0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 1, 0, 0, 0, 1, 0, 0, 0, 3, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0], "rings": [0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 0, "symbol": 1, "length": 3, "cells": [0, 5, 10], "multiplier": 2, "win": 80}, {"line": 9, "symbol": 1, "length": 3, "cells": [0, 6, 10], "multiplier": 2, "win": 80}, {"line": 18, "symbol": 2, "length": 4, "cells": [2, 7, 13, 18], "multiplier": 4, "win": 400}], "horns": 0, "landed": [10, 18], "win": 560, "spinsAdded": 0, "spinsLeft": 3, "total": 890, "capped": false}, {"grid": [3, 2, 7, 3, 3, 2, 8, 1, 3, 3, 8, 3, 0, 2, 0, 3, 1, 3, 8, 0, 7, 1, 1, 1, 6, 0, 1, 8, 3, 1], "subs": [{"cell": 6, "value": 1, "landed": 8, "k": 4}, {"cell": 10, "value": 1, "landed": 11, "k": 1}, {"cell": 18, "value": 3, "landed": 11, "k": 1}, {"cell": 27, "value": 1, "landed": 7, "k": 5}], "lit": [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 3, 3, 3, 1, 1, 3, 0, 3, 0, 0, 3, 3, 3, 1, 1, 1, 1, 1], "rings": [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 9, "symbol": 3, "length": 3, "cells": [0, 6, 10], "multiplier": 2, "win": 80}], "horns": 0, "landed": [], "win": 80, "spinsAdded": 0, "spinsLeft": 2, "total": 970, "capped": false}, {"grid": [2, 0, 2, 0, 4, 2, 8, 1, 2, 3, 8, 0, 0, 4, 5, 1, 3, 4, 8, 4, 1, 3, 2, 2, 1, 1, 2, 8, 2, 3], "subs": [{"cell": 6, "value": 1, "landed": 8, "k": 0}, {"cell": 10, "value": 1, "landed": 11, "k": 2}, {"cell": 18, "value": 3, "landed": 11, "k": 2}, {"cell": 27, "value": 1, "landed": 7, "k": 0}], "lit": [1, 1, 1, 0, 0, 0, 4, 4, 3, 3, 0, 3, 1, 0, 0, 0, 3, 1, 0, 0, 1, 4, 1, 0, 0, 0, 3, 4, 3, 3], "rings": [1, 1, 1, 0, 0, 0, 2, 2, 1, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1, 2, 1, 0, 0, 0, 1, 2, 1, 1], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 0, "symbol": 2, "length": 3, "cells": [0, 5, 10], "multiplier": 1, "win": 40}, {"line": 1, "symbol": 0, "length": 3, "cells": [1, 6, 11], "multiplier": 8, "win": 320}, {"line": 9, "symbol": 2, "length": 3, "cells": [0, 6, 10], "multiplier": 5, "win": 200}, {"line": 19, "symbol": 0, "length": 3, "cells": [1, 6, 12], "multiplier": 6, "win": 240}], "horns": 0, "landed": [], "win": 800, "spinsAdded": 0, "spinsLeft": 1, "total": 1770, "capped": false}, {"grid": [3, 2, 1, 0, 2, 2, 8, 0, 0, 0, 8, 4, 0, 2, 2, 0, 1, 3, 8, 1, 7, 4, 5, 3, 7, 1, 7, 8, 3, 3], "subs": [{"cell": 6, "value": 1, "landed": 8, "k": 1}, {"cell": 10, "value": 1, "landed": 11, "k": 3}, {"cell": 18, "value": 3, "landed": 11, "k": 3}, {"cell": 27, "value": 1, "landed": 7, "k": 1}], "lit": [4, 4, 4, 4, 3, 4, 0, 1, 1, 0, 4, 1, 1, 1, 0, 3, 0, 0, 1, 0, 3, 1, 1, 2, 0, 4, 2, 1, 2, 0], "rings": [2, 2, 2, 2, 1, 2, 0, 1, 1, 0, 2, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 2, 0, 2, 2, 1, 2, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 9, "symbol": 3, "length": 3, "cells": [0, 6, 10], "multiplier": 8, "win": 320}], "horns": 0, "landed": [], "win": 320, "spinsAdded": 0, "spinsLeft": 0, "total": 2090, "capped": false}], "fullFloors": 0, "doubleFloor": false, "win": 2090}, "win": 2090, "baseWin": 0, "dropWin": 2090, "triggered": true, "doubleFloor": false, "capped": false}
+                rings_loud:
+                  summary: "A Loud Drop: the Drop at once with three subs already on the floor"
+                  value:
+                    round_id: 58b2e7a1-93c4-4d6f-b0e8-2f7a1c5d9e03
+                    mode: loud
+                    bet: 100
+                    cost: 32830
+                    payout: 6910
+                    balance: 9974080
+                    script: {"mode": "loud", "base": null, "drop": {"spins": 10, "start": [{"cell": 18, "value": 1, "landed": 0, "k": 0}, {"cell": 17, "value": 1, "landed": 0, "k": 0}, {"cell": 27, "value": 1, "landed": 0, "k": 0}], "spin": [{"grid": [1, 0, 4, 1, 0, 3, 1, 0, 2, 2, 5, 1, 1, 3, 1, 1, 2, 8, 8, 2, 0, 2, 3, 3, 2, 3, 1, 8, 1, 3], "subs": [{"cell": 17, "value": 1, "landed": 0, "k": 0}, {"cell": 18, "value": 1, "landed": 0, "k": 0}, {"cell": 27, "value": 1, "landed": 0, "k": 0}], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 5, "symbol": 1, "length": 4, "cells": [0, 6, 12, 17], "multiplier": 1, "win": 70}], "horns": 0, "landed": [], "win": 70, "spinsAdded": 0, "spinsLeft": 9, "total": 70, "capped": false}, {"grid": [3, 1, 3, 0, 3, 2, 0, 6, 4, 1, 0, 6, 1, 1, 5, 4, 3, 8, 8, 8, 8, 4, 1, 1, 0, 0, 6, 8, 3, 3], "subs": [{"cell": 17, "value": 1, "landed": 0, "k": 1}, {"cell": 18, "value": 1, "landed": 0, "k": 1}, {"cell": 19, "value": 1, "landed": 1, "k": 0}, {"cell": 20, "value": 5, "landed": 1, "k": 0}, {"cell": 27, "value": 1, "landed": 0, "k": 1}], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0, 1, 1, 1, 2, 5, 2, 3, 3, 1, 0, 1, 0, 1, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0, 1, 1, 1, 2, 1, 2, 3, 3, 1, 0, 1, 0, 1, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [19, 20], "win": 0, "spinsAdded": 0, "spinsLeft": 8, "total": 70, "capped": false}, {"grid": [3, 3, 3, 3, 1, 1, 3, 5, 2, 0, 2, 2, 3, 1, 1, 0, 1, 8, 8, 8, 8, 2, 0, 0, 2, 3, 5, 8, 0, 2], "subs": [{"cell": 17, "value": 1, "landed": 0, "k": 2}, {"cell": 18, "value": 1, "landed": 0, "k": 2}, {"cell": 19, "value": 1, "landed": 1, "k": 1}, {"cell": 20, "value": 5, "landed": 1, "k": 1}, {"cell": 27, "value": 1, "landed": 0, "k": 2}], "lit": [0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 1, 1, 0, 1, 2, 7, 7, 1, 2, 2, 2, 6, 0, 1, 3, 7, 7, 2, 2, 3], "rings": [0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 1, 1, 0, 1, 2, 3, 3, 1, 2, 2, 2, 2, 0, 1, 3, 3, 3, 2, 2, 3], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 5, "symbol": 3, "length": 4, "cells": [0, 6, 12, 17], "multiplier": 3, "win": 300}, {"line": 13, "symbol": 3, "length": 3, "cells": [2, 6, 12], "multiplier": 2, "win": 80}, {"line": 19, "symbol": 3, "length": 4, "cells": [1, 6, 12, 17], "multiplier": 3, "win": 300}], "horns": 0, "landed": [], "win": 680, "spinsAdded": 0, "spinsLeft": 7, "total": 750, "capped": false}, {"grid": [3, 0, 4, 0, 1, 0, 0, 1, 2, 0, 2, 1, 3, 9, 3, 1, 3, 8, 8, 8, 8, 1, 3, 2, 1, 4, 6, 8, 0, 4], "subs": [{"cell": 17, "value": 1, "landed": 0, "k": 3}, {"cell": 18, "value": 1, "landed": 0, "k": 3}, {"cell": 19, "value": 1, "landed": 1, "k": 2}, {"cell": 20, "value": 5, "landed": 1, "k": 2}, {"cell": 27, "value": 1, "landed": 0, "k": 3}], "lit": [2, 2, 2, 2, 2, 1, 0, 1, 1, 1, 7, 6, 7, 1, 1, 1, 0, 6, 0, 0, 1, 0, 6, 0, 0, 1, 0, 6, 1, 1], "rings": [2, 2, 2, 2, 2, 1, 0, 1, 1, 1, 3, 2, 3, 1, 1, 1, 0, 2, 0, 0, 1, 0, 2, 0, 0, 1, 0, 2, 1, 1], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 1, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 6, "total": 750, "capped": false}, {"grid": [3, 0, 2, 3, 9, 0, 1, 0, 0, 3, 1, 3, 3, 0, 3, 2, 2, 8, 8, 8, 8, 9, 2, 2, 4, 5, 0, 8, 1, 1], "subs": [{"cell": 17, "value": 1, "landed": 0, "k": 0}, {"cell": 18, "value": 1, "landed": 0, "k": 0}, {"cell": 19, "value": 1, "landed": 1, "k": 3}, {"cell": 20, "value": 5, "landed": 1, "k": 3}, {"cell": 27, "value": 1, "landed": 0, "k": 4}], "lit": [0, 1, 1, 1, 1, 6, 7, 6, 6, 1, 0, 1, 0, 5, 0, 0, 1, 1, 6, 0, 0, 1, 0, 5, 0, 0, 1, 0, 5, 0], "rings": [0, 1, 1, 1, 1, 2, 3, 2, 2, 1, 0, 1, 0, 1, 0, 0, 1, 1, 2, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 7, "symbol": 0, "length": 4, "cells": [1, 7, 13, 18], "multiplier": 18, "win": 1260}], "horns": 2, "landed": [], "win": 1260, "spinsAdded": 0, "spinsLeft": 5, "total": 2010, "capped": false}, {"grid": [6, 1, 0, 2, 9, 8, 3, 2, 1, 2, 3, 2, 7, 3, 1, 3, 2, 8, 8, 8, 8, 1, 0, 2, 4, 3, 7, 8, 1, 1], "subs": [{"cell": 5, "value": 1, "landed": 5, "k": 0}, {"cell": 17, "value": 1, "landed": 0, "k": 1}, {"cell": 18, "value": 1, "landed": 0, "k": 1}, {"cell": 19, "value": 1, "landed": 1, "k": 4}, {"cell": 20, "value": 5, "landed": 1, "k": 4}, {"cell": 27, "value": 1, "landed": 0, "k": 5}], "lit": [7, 6, 6, 6, 6, 2, 0, 0, 0, 5, 1, 1, 2, 2, 6, 1, 1, 1, 1, 6, 1, 1, 2, 2, 6, 1, 0, 0, 0, 5], "rings": [3, 2, 2, 2, 2, 2, 0, 0, 0, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 2, 1, 1, 2, 2, 2, 1, 0, 0, 0, 1], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 8, "symbol": 2, "length": 4, "cells": [3, 7, 11, 16], "multiplier": 8, "win": 800}], "horns": 1, "landed": [5], "win": 800, "spinsAdded": 0, "spinsLeft": 4, "total": 2810, "capped": false}, {"grid": [0, 6, 2, 4, 1, 8, 4, 0, 3, 2, 1, 0, 3, 0, 2, 2, 1, 8, 8, 8, 8, 0, 3, 6, 3, 2, 1, 8, 2, 0], "subs": [{"cell": 5, "value": 1, "landed": 5, "k": 1}, {"cell": 17, "value": 1, "landed": 0, "k": 2}, {"cell": 18, "value": 1, "landed": 0, "k": 2}, {"cell": 19, "value": 1, "landed": 1, "k": 0}, {"cell": 20, "value": 5, "landed": 1, "k": 0}, {"cell": 27, "value": 1, "landed": 0, "k": 0}], "lit": [1, 1, 0, 0, 0, 1, 3, 2, 2, 2, 2, 2, 0, 0, 1, 1, 1, 0, 0, 2, 6, 1, 0, 0, 1, 1, 2, 3, 2, 2], "rings": [1, 1, 0, 0, 0, 1, 3, 2, 2, 2, 2, 2, 0, 0, 1, 1, 1, 0, 0, 2, 2, 1, 0, 0, 1, 1, 2, 3, 2, 2], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 15, "symbol": 0, "length": 3, "cells": [0, 5, 11], "multiplier": 4, "win": 160}], "horns": 0, "landed": [], "win": 160, "spinsAdded": 0, "spinsLeft": 3, "total": 2970, "capped": false}, {"grid": [0, 1, 1, 2, 1, 8, 0, 0, 0, 2, 5, 3, 3, 3, 0, 3, 2, 8, 8, 8, 8, 5, 0, 2, 2, 0, 2, 8, 4, 3], "subs": [{"cell": 5, "value": 1, "landed": 5, "k": 2}, {"cell": 17, "value": 1, "landed": 0, "k": 3}, {"cell": 18, "value": 1, "landed": 0, "k": 3}, {"cell": 19, "value": 1, "landed": 1, "k": 1}, {"cell": 20, "value": 5, "landed": 1, "k": 1}, {"cell": 27, "value": 1, "landed": 0, "k": 1}], "lit": [2, 2, 3, 2, 2, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 7, 6, 1, 1, 0, 1, 6, 1, 2, 1, 6, 6, 0, 1, 0], "rings": [2, 2, 3, 2, 2, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 3, 2, 1, 1, 0, 1, 2, 1, 2, 1, 2, 2, 0, 1, 0], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 2, "total": 2970, "capped": false}, {"grid": [9, 0, 0, 1, 3, 8, 3, 5, 1, 0, 4, 1, 8, 0, 0, 2, 6, 8, 8, 8, 8, 3, 3, 0, 0, 7, 3, 8, 1, 1], "subs": [{"cell": 5, "value": 1, "landed": 5, "k": 3}, {"cell": 12, "value": 2, "landed": 8, "k": 0}, {"cell": 17, "value": 1, "landed": 0, "k": 0}, {"cell": 18, "value": 1, "landed": 0, "k": 0}, {"cell": 19, "value": 1, "landed": 1, "k": 2}, {"cell": 20, "value": 5, "landed": 1, "k": 2}, {"cell": 27, "value": 1, "landed": 0, "k": 2}], "lit": [0, 0, 0, 1, 0, 0, 0, 1, 2, 1, 5, 5, 8, 1, 0, 1, 1, 8, 3, 1, 2, 1, 7, 1, 1, 1, 0, 6, 1, 2], "rings": [0, 0, 0, 1, 0, 0, 0, 1, 2, 1, 1, 1, 3, 1, 0, 1, 1, 4, 3, 1, 2, 1, 3, 1, 1, 1, 0, 2, 1, 2], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 1, "landed": [12], "win": 0, "spinsAdded": 0, "spinsLeft": 1, "total": 2970, "capped": false}, {"grid": [1, 3, 2, 0, 3, 8, 0, 2, 2, 0, 1, 1, 8, 5, 0, 3, 2, 8, 8, 8, 8, 0, 0, 1, 1, 0, 1, 8, 4, 4], "subs": [{"cell": 5, "value": 1, "landed": 5, "k": 4}, {"cell": 12, "value": 2, "landed": 8, "k": 1}, {"cell": 17, "value": 1, "landed": 0, "k": 1}, {"cell": 18, "value": 1, "landed": 0, "k": 1}, {"cell": 19, "value": 1, "landed": 1, "k": 3}, {"cell": 20, "value": 5, "landed": 1, "k": 3}, {"cell": 27, "value": 1, "landed": 0, "k": 3}], "lit": [0, 1, 1, 1, 2, 5, 8, 7, 7, 1, 1, 5, 3, 10, 3, 0, 4, 3, 8, 2, 0, 2, 2, 7, 2, 1, 2, 1, 6, 1], "rings": [0, 1, 1, 1, 2, 1, 3, 2, 2, 1, 1, 4, 3, 5, 3, 0, 3, 2, 3, 2, 0, 2, 2, 3, 2, 1, 2, 1, 2, 1], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 0, "symbol": 1, "length": 3, "cells": [0, 5, 10], "multiplier": 6, "win": 240}, {"line": 2, "symbol": 2, "length": 4, "cells": [2, 7, 12, 17], "multiplier": 14, "win": 1400}, {"line": 14, "symbol": 2, "length": 4, "cells": [2, 8, 12, 18], "multiplier": 19, "win": 1900}, {"line": 15, "symbol": 1, "length": 3, "cells": [0, 5, 11], "multiplier": 10, "win": 400}], "horns": 0, "landed": [], "win": 3940, "spinsAdded": 0, "spinsLeft": 0, "total": 6910, "capped": false}], "fullFloors": 0, "doubleFloor": false, "win": 6910}, "win": 6910, "baseWin": 0, "dropWin": 6910, "triggered": true, "doubleFloor": false, "capped": false}
+                rings_full_floor:
+                  summary: "A Heavy Drop with a Full Floor: every tile lit in one spin doubles every lit value that spin"
+                  value:
+                    round_id: e07c4a92-6d1b-4f35-a8e2-9b3f0c7d1a56
+                    mode: heavy
+                    bet: 100
+                    cost: 50000
+                    payout: 5560
+                    balance: 9955560
+                    script: {"mode": "heavy", "base": null, "drop": {"spins": 10, "start": [{"cell": 23, "value": 2, "landed": 0, "k": 0}, {"cell": 14, "value": 2, "landed": 0, "k": 0}, {"cell": 3, "value": 2, "landed": 0, "k": 0}, {"cell": 21, "value": 2, "landed": 0, "k": 0}, {"cell": 29, "value": 5, "landed": 0, "k": 0}], "spin": [{"grid": [0, 3, 1, 8, 3, 3, 0, 1, 2, 1, 5, 3, 2, 1, 8, 3, 2, 3, 2, 2, 3, 8, 3, 8, 5, 2, 2, 3, 0, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 0}, {"cell": 14, "value": 2, "landed": 0, "k": 0}, {"cell": 21, "value": 2, "landed": 0, "k": 0}, {"cell": 23, "value": 2, "landed": 0, "k": 0}, {"cell": 29, "value": 5, "landed": 0, "k": 0}], "lit": [0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 5], "rings": [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 11, "symbol": 3, "length": 5, "cells": [1, 5, 11, 15, 21], "multiplier": 2, "win": 240}, {"line": 12, "symbol": 1, "length": 3, "cells": [3, 9, 13], "multiplier": 2, "win": 80}, {"line": 18, "symbol": 1, "length": 3, "cells": [2, 7, 13], "multiplier": 1, "win": 40}], "horns": 0, "landed": [], "win": 360, "spinsAdded": 0, "spinsLeft": 9, "total": 360, "capped": false}, {"grid": [1, 1, 6, 8, 4, 0, 1, 1, 3, 2, 1, 2, 0, 2, 8, 1, 5, 3, 2, 0, 3, 8, 1, 8, 0, 2, 2, 1, 0, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 1}, {"cell": 14, "value": 2, "landed": 0, "k": 1}, {"cell": 21, "value": 2, "landed": 0, "k": 1}, {"cell": 23, "value": 2, "landed": 0, "k": 1}, {"cell": 29, "value": 5, "landed": 0, "k": 1}], "lit": [0, 0, 2, 0, 2, 0, 0, 2, 4, 4, 0, 0, 0, 2, 0, 2, 2, 4, 4, 4, 2, 0, 4, 5, 7, 2, 2, 4, 7, 2], "rings": [0, 0, 1, 0, 1, 0, 0, 1, 2, 2, 0, 0, 0, 1, 0, 1, 1, 2, 2, 2, 1, 0, 2, 1, 2, 1, 1, 2, 2, 1], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 9, "symbol": 1, "length": 3, "cells": [0, 6, 10], "multiplier": 1, "win": 40}, {"line": 12, "symbol": 2, "length": 3, "cells": [3, 9, 13], "multiplier": 6, "win": 240}], "horns": 0, "landed": [], "win": 280, "spinsAdded": 0, "spinsLeft": 8, "total": 640, "capped": false}, {"grid": [3, 2, 0, 8, 3, 3, 2, 7, 2, 1, 4, 0, 8, 3, 8, 2, 4, 3, 4, 1, 0, 8, 3, 8, 0, 4, 1, 4, 3, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 2}, {"cell": 12, "value": 2, "landed": 2, "k": 0}, {"cell": 14, "value": 2, "landed": 0, "k": 2}, {"cell": 21, "value": 2, "landed": 0, "k": 2}, {"cell": 23, "value": 2, "landed": 0, "k": 2}, {"cell": 29, "value": 5, "landed": 0, "k": 2}], "lit": [0, 2, 2, 2, 2, 0, 2, 2, 0, 0, 2, 6, 10, 6, 4, 0, 2, 7, 7, 5, 0, 2, 7, 4, 2, 0, 2, 5, 2, 0], "rings": [0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 3, 5, 3, 2, 0, 1, 2, 2, 1, 0, 1, 2, 2, 1, 0, 1, 1, 1, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 19, "symbol": 2, "length": 3, "cells": [1, 6, 12], "multiplier": 14, "win": 560}], "horns": 0, "landed": [12], "win": 560, "spinsAdded": 0, "spinsLeft": 7, "total": 1200, "capped": false}, {"grid": [1, 0, 9, 8, 6, 4, 0, 1, 2, 1, 2, 3, 8, 0, 8, 3, 2, 1, 3, 1, 3, 8, 3, 8, 3, 5, 3, 1, 0, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 3}, {"cell": 12, "value": 2, "landed": 2, "k": 1}, {"cell": 14, "value": 2, "landed": 0, "k": 3}, {"cell": 21, "value": 2, "landed": 0, "k": 3}, {"cell": 23, "value": 2, "landed": 0, "k": 3}, {"cell": 29, "value": 5, "landed": 0, "k": 3}], "lit": [2, 2, 0, 0, 0, 6, 8, 6, 6, 4, 4, 9, 5, 7, 7, 4, 11, 4, 4, 4, 2, 7, 0, 0, 2, 2, 7, 2, 2, 4], "rings": [1, 1, 0, 0, 0, 3, 4, 3, 3, 2, 2, 3, 1, 2, 2, 2, 4, 2, 2, 2, 1, 2, 0, 0, 1, 1, 2, 1, 1, 2], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 19, "symbol": 0, "length": 3, "cells": [1, 6, 12], "multiplier": 15, "win": 600}], "horns": 1, "landed": [], "win": 600, "spinsAdded": 0, "spinsLeft": 6, "total": 1800, "capped": false}, {"grid": [0, 9, 0, 8, 0, 5, 2, 0, 4, 4, 3, 2, 8, 0, 8, 2, 4, 2, 4, 0, 4, 8, 1, 8, 1, 0, 1, 0, 3, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 4}, {"cell": 12, "value": 2, "landed": 2, "k": 2}, {"cell": 14, "value": 2, "landed": 0, "k": 4}, {"cell": 21, "value": 2, "landed": 0, "k": 4}, {"cell": 23, "value": 2, "landed": 0, "k": 4}, {"cell": 29, "value": 5, "landed": 0, "k": 4}], "lit": [8, 6, 6, 6, 6, 9, 5, 5, 5, 7, 9, 0, 0, 0, 2, 9, 0, 0, 0, 2, 11, 4, 4, 4, 4, 7, 0, 0, 0, 0], "rings": [4, 3, 3, 3, 3, 3, 1, 1, 1, 2, 3, 0, 0, 0, 1, 3, 0, 0, 0, 1, 4, 2, 2, 2, 2, 2, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 2, "symbol": 0, "length": 3, "cells": [2, 7, 12], "multiplier": 11, "win": 440}, {"line": 18, "symbol": 0, "length": 3, "cells": [2, 7, 13], "multiplier": 11, "win": 440}], "horns": 1, "landed": [], "win": 880, "spinsAdded": 0, "spinsLeft": 5, "total": 2680, "capped": false}, {"grid": [3, 1, 1, 8, 1, 1, 4, 6, 2, 0, 2, 2, 8, 1, 8, 0, 0, 4, 3, 1, 3, 8, 1, 8, 1, 2, 1, 3, 2, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 5}, {"cell": 12, "value": 2, "landed": 2, "k": 3}, {"cell": 14, "value": 2, "landed": 0, "k": 0}, {"cell": 21, "value": 2, "landed": 0, "k": 0}, {"cell": 23, "value": 2, "landed": 0, "k": 0}, {"cell": 29, "value": 5, "landed": 0, "k": 5}], "lit": [5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 4, 4, 4, 4, 4], "rings": [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 2, 2, 2, 2, 2], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 4, "total": 2680, "capped": false}, {"grid": [0, 1, 2, 8, 1, 7, 1, 5, 5, 4, 4, 4, 8, 1, 8, 9, 1, 2, 2, 1, 0, 8, 2, 8, 3, 1, 3, 1, 3, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 0}, {"cell": 12, "value": 2, "landed": 2, "k": 0}, {"cell": 14, "value": 2, "landed": 0, "k": 1}, {"cell": 21, "value": 2, "landed": 0, "k": 1}, {"cell": 23, "value": 2, "landed": 0, "k": 1}, {"cell": 29, "value": 5, "landed": 0, "k": 0}], "lit": [0, 0, 0, 2, 0, 0, 0, 0, 2, 2, 0, 0, 2, 2, 0, 2, 2, 4, 4, 4, 2, 0, 4, 0, 2, 2, 2, 4, 2, 7], "rings": [0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 2, 2, 2, 1, 0, 2, 0, 1, 1, 1, 2, 1, 2], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 19, "symbol": 1, "length": 3, "cells": [1, 6, 12], "multiplier": 2, "win": 80}], "horns": 1, "landed": [], "win": 80, "spinsAdded": 0, "spinsLeft": 3, "total": 2760, "capped": false}, {"grid": [3, 4, 2, 8, 0, 3, 3, 0, 3, 1, 3, 1, 8, 0, 8, 1, 0, 2, 4, 0, 2, 8, 1, 8, 0, 3, 2, 4, 1, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 1}, {"cell": 12, "value": 2, "landed": 2, "k": 1}, {"cell": 14, "value": 2, "landed": 0, "k": 2}, {"cell": 21, "value": 2, "landed": 0, "k": 2}, {"cell": 23, "value": 2, "landed": 0, "k": 2}, {"cell": 29, "value": 5, "landed": 0, "k": 1}], "lit": [0, 0, 4, 2, 4, 0, 2, 6, 4, 2, 2, 6, 6, 6, 2, 0, 4, 4, 4, 0, 0, 2, 2, 9, 7, 0, 2, 0, 7, 0], "rings": [0, 0, 2, 1, 2, 0, 1, 3, 2, 1, 1, 3, 3, 3, 1, 0, 2, 2, 2, 0, 0, 1, 1, 3, 2, 0, 1, 0, 2, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 0, "symbol": 3, "length": 3, "cells": [0, 5, 10], "multiplier": 2, "win": 80}, {"line": 5, "symbol": 3, "length": 3, "cells": [0, 6, 12], "multiplier": 8, "win": 320}, {"line": 9, "symbol": 3, "length": 3, "cells": [0, 6, 10], "multiplier": 4, "win": 160}], "horns": 0, "landed": [], "win": 560, "spinsAdded": 0, "spinsLeft": 2, "total": 3320, "capped": false}, {"grid": [4, 1, 0, 8, 3, 5, 7, 4, 3, 2, 2, 3, 8, 3, 8, 2, 3, 2, 2, 2, 0, 8, 7, 8, 0, 1, 2, 2, 3, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 2}, {"cell": 12, "value": 2, "landed": 2, "k": 2}, {"cell": 14, "value": 2, "landed": 0, "k": 3}, {"cell": 21, "value": 2, "landed": 0, "k": 3}, {"cell": 23, "value": 2, "landed": 0, "k": 3}, {"cell": 29, "value": 5, "landed": 0, "k": 2}], "lit": [4, 12, 4, 4, 4, 12, 16, 8, 8, 12, 8, 8, 4, 4, 12, 8, 4, 10, 10, 18, 8, 8, 14, 4, 8, 4, 4, 14, 4, 8], "rings": [1, 3, 1, 1, 1, 3, 4, 2, 2, 3, 2, 2, 1, 1, 3, 2, 1, 1, 1, 3, 2, 2, 2, 1, 2, 1, 1, 2, 1, 2], "fullFloor": true, "doubleFloor": false, "wins": [{"line": 3, "symbol": 3, "length": 3, "cells": [3, 8, 13], "multiplier": 16, "win": 640}, {"line": 6, "symbol": 3, "length": 3, "cells": [4, 8, 12], "multiplier": 16, "win": 640}, {"line": 10, "symbol": 3, "length": 3, "cells": [4, 8, 14], "multiplier": 24, "win": 960}], "horns": 0, "landed": [], "win": 2240, "spinsAdded": 0, "spinsLeft": 1, "total": 5560, "capped": false}, {"grid": [0, 1, 0, 8, 2, 1, 5, 2, 3, 3, 7, 3, 8, 0, 8, 2, 6, 3, 1, 3, 2, 8, 1, 8, 0, 3, 7, 2, 3, 8], "subs": [{"cell": 3, "value": 2, "landed": 0, "k": 3}, {"cell": 12, "value": 2, "landed": 2, "k": 3}, {"cell": 14, "value": 2, "landed": 0, "k": 4}, {"cell": 21, "value": 2, "landed": 0, "k": 4}, {"cell": 23, "value": 2, "landed": 0, "k": 4}, {"cell": 29, "value": 5, "landed": 0, "k": 3}], "lit": [8, 4, 4, 4, 4, 4, 0, 0, 0, 0, 4, 5, 5, 5, 5, 4, 7, 2, 2, 2, 2, 5, 0, 0, 0, 4, 7, 2, 2, 2], "rings": [4, 2, 2, 2, 2, 2, 0, 0, 0, 0, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 2, 2, 1, 1, 1], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 0, "total": 5560, "capped": false}], "fullFloors": 1, "doubleFloor": false, "win": 5560}, "win": 5560, "baseWin": 0, "dropWin": 5560, "triggered": true, "doubleFloor": false, "capped": false}
+                rings_double_floor:
+                  summary: "A Loud Drop that reaches the Double Floor: every tile lit by two rings or more wins the cap and ends the round"
+                  value:
+                    round_id: 3b6f91d0-c5a8-4e27-9d14-6a0e2b8f7c35
+                    mode: loud
+                    bet: 100
+                    cost: 32830
+                    payout: 2500000
+                    balance: 12467170
+                    script: {"mode": "loud", "base": null, "drop": {"spins": 10, "start": [{"cell": 28, "value": 3, "landed": 0, "k": 0}, {"cell": 9, "value": 1, "landed": 0, "k": 0}, {"cell": 24, "value": 2, "landed": 0, "k": 0}], "spin": [{"grid": [0, 1, 0, 1, 2, 0, 0, 3, 0, 8, 6, 3, 0, 2, 2, 7, 1, 1, 0, 2, 8, 8, 2, 1, 8, 8, 4, 2, 8, 1], "subs": [{"cell": 9, "value": 1, "landed": 0, "k": 0}, {"cell": 20, "value": 2, "landed": 0, "k": 0}, {"cell": 21, "value": 3, "landed": 0, "k": 0}, {"cell": 24, "value": 2, "landed": 0, "k": 0}, {"cell": 25, "value": 1, "landed": 0, "k": 0}, {"cell": 28, "value": 3, "landed": 0, "k": 0}], "lit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0, 2, 1, 0, 0, 3, 0], "rings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 4, "symbol": 2, "length": 5, "cells": [4, 9, 14, 19, 24], "multiplier": 3, "win": 360}, {"line": 5, "symbol": 0, "length": 3, "cells": [0, 6, 12], "multiplier": 1, "win": 40}, {"line": 13, "symbol": 0, "length": 3, "cells": [2, 6, 12], "multiplier": 1, "win": 40}, {"line": 14, "symbol": 0, "length": 4, "cells": [2, 8, 12, 18], "multiplier": 1, "win": 70}, {"line": 16, "symbol": 2, "length": 3, "cells": [4, 9, 13], "multiplier": 1, "win": 40}], "horns": 0, "landed": [20, 21, 25], "win": 550, "spinsAdded": 0, "spinsLeft": 9, "total": 550, "capped": false}, {"grid": [2, 4, 3, 2, 4, 2, 3, 7, 1, 8, 1, 3, 2, 0, 3, 3, 1, 1, 8, 1, 8, 8, 8, 3, 8, 8, 0, 0, 8, 3], "subs": [{"cell": 9, "value": 1, "landed": 0, "k": 1}, {"cell": 18, "value": 1, "landed": 1, "k": 0}, {"cell": 20, "value": 2, "landed": 0, "k": 1}, {"cell": 21, "value": 3, "landed": 0, "k": 1}, {"cell": 22, "value": 1, "landed": 1, "k": 0}, {"cell": 24, "value": 2, "landed": 0, "k": 1}, {"cell": 25, "value": 1, "landed": 0, "k": 1}, {"cell": 28, "value": 3, "landed": 0, "k": 1}], "lit": [0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 5, 5, 3, 3, 2, 4, 3, 7, 5, 3, 5, 6, 6, 2, 5], "rings": [0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 2, 2, 1, 2, 1, 2, 2, 3, 2, 1, 2, 3, 2, 1, 2], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [18, 22], "win": 0, "spinsAdded": 0, "spinsLeft": 8, "total": 550, "capped": false}, {"grid": [1, 3, 2, 0, 3, 0, 1, 0, 1, 8, 1, 3, 2, 6, 5, 2, 1, 0, 8, 5, 8, 8, 8, 2, 8, 8, 7, 1, 8, 0], "subs": [{"cell": 9, "value": 1, "landed": 0, "k": 2}, {"cell": 18, "value": 1, "landed": 1, "k": 1}, {"cell": 20, "value": 2, "landed": 0, "k": 2}, {"cell": 21, "value": 3, "landed": 0, "k": 2}, {"cell": 22, "value": 1, "landed": 1, "k": 1}, {"cell": 24, "value": 2, "landed": 0, "k": 2}, {"cell": 25, "value": 1, "landed": 0, "k": 2}, {"cell": 28, "value": 3, "landed": 0, "k": 2}], "lit": [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 5, 5, 9, 6, 3, 1, 5, 11, 8, 5, 0, 4, 6, 5, 1, 0, 4, 6, 4, 0], "rings": [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 2, 2, 5, 3, 2, 1, 3, 7, 4, 3, 0, 2, 4, 3, 1, 0, 2, 4, 2, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 9, "symbol": 1, "length": 5, "cells": [0, 6, 10, 16, 20], "multiplier": 10, "win": 1000}], "horns": 0, "landed": [], "win": 1000, "spinsAdded": 0, "spinsLeft": 7, "total": 1550, "capped": false}, {"grid": [2, 1, 1, 0, 0, 2, 5, 6, 1, 8, 0, 3, 0, 2, 4, 0, 3, 0, 8, 3, 8, 8, 8, 2, 8, 8, 0, 3, 8, 3], "subs": [{"cell": 9, "value": 1, "landed": 0, "k": 3}, {"cell": 18, "value": 1, "landed": 1, "k": 2}, {"cell": 20, "value": 2, "landed": 0, "k": 3}, {"cell": 21, "value": 3, "landed": 0, "k": 3}, {"cell": 22, "value": 1, "landed": 1, "k": 2}, {"cell": 24, "value": 2, "landed": 0, "k": 3}, {"cell": 25, "value": 1, "landed": 0, "k": 3}, {"cell": 28, "value": 3, "landed": 0, "k": 3}], "lit": [0, 1, 0, 0, 0, 5, 9, 8, 8, 6, 5, 9, 5, 7, 7, 4, 4, 0, 3, 4, 4, 4, 1, 4, 5, 4, 3, 1, 4, 5], "rings": [0, 1, 0, 0, 0, 2, 5, 4, 4, 3, 3, 6, 3, 4, 3, 2, 3, 0, 2, 2, 2, 3, 1, 3, 3, 2, 2, 1, 3, 3], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 6, "total": 1550, "capped": false}, {"grid": [4, 0, 2, 3, 2, 1, 1, 0, 6, 8, 3, 2, 3, 1, 1, 1, 3, 2, 8, 1, 8, 8, 8, 3, 8, 8, 6, 1, 8, 3], "subs": [{"cell": 9, "value": 1, "landed": 0, "k": 4}, {"cell": 18, "value": 1, "landed": 1, "k": 3}, {"cell": 20, "value": 2, "landed": 0, "k": 4}, {"cell": 21, "value": 3, "landed": 0, "k": 4}, {"cell": 22, "value": 1, "landed": 1, "k": 3}, {"cell": 24, "value": 2, "landed": 0, "k": 4}, {"cell": 25, "value": 1, "landed": 0, "k": 4}, {"cell": 28, "value": 3, "landed": 0, "k": 4}], "lit": [9, 8, 8, 8, 8, 9, 5, 5, 5, 7, 4, 0, 0, 0, 3, 4, 0, 0, 0, 3, 4, 0, 0, 0, 3, 4, 1, 1, 1, 4], "rings": [5, 4, 4, 4, 4, 6, 3, 3, 3, 4, 3, 0, 0, 0, 2, 3, 0, 0, 0, 2, 3, 0, 0, 0, 2, 3, 1, 1, 1, 3], "fullFloor": false, "doubleFloor": false, "wins": [], "horns": 0, "landed": [], "win": 0, "spinsAdded": 0, "spinsLeft": 5, "total": 1550, "capped": false}, {"grid": [4, 0, 3, 1, 2, 2, 1, 0, 0, 8, 3, 0, 0, 8, 0, 8, 1, 6, 8, 4, 8, 8, 8, 0, 8, 8, 4, 3, 8, 2], "subs": [{"cell": 9, "value": 1, "landed": 0, "k": 0}, {"cell": 13, "value": 1, "landed": 5, "k": 0}, {"cell": 15, "value": 1, "landed": 5, "k": 0}, {"cell": 18, "value": 1, "landed": 1, "k": 0}, {"cell": 20, "value": 2, "landed": 0, "k": 0}, {"cell": 21, "value": 3, "landed": 0, "k": 0}, {"cell": 22, "value": 1, "landed": 1, "k": 4}, {"cell": 24, "value": 2, "landed": 0, "k": 0}, {"cell": 25, "value": 1, "landed": 0, "k": 5}, {"cell": 28, "value": 3, "landed": 0, "k": 5}], "lit": [5, 5, 5, 5, 5, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 2, 3, 0, 0, 2, 0, 0, 0, 0, 0], "rings": [3, 3, 3, 3, 3, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 7, "symbol": 0, "length": 5, "cells": [1, 7, 13, 18, 22], "multiplier": 7, "win": 700}, {"line": 12, "symbol": 1, "length": 3, "cells": [3, 9, 13], "multiplier": 7, "win": 280}, {"line": 16, "symbol": 2, "length": 5, "cells": [4, 9, 13, 18, 22], "multiplier": 8, "win": 960}], "horns": 0, "landed": [13, 15], "win": 1940, "spinsAdded": 0, "spinsLeft": 4, "total": 3490, "capped": false}, {"grid": [6, 2, 1, 1, 2, 5, 5, 1, 1, 8, 2, 2, 3, 8, 8, 8, 0, 2, 8, 1, 8, 8, 8, 2, 8, 8, 2, 3, 8, 3], "subs": [{"cell": 9, "value": 1, "landed": 0, "k": 1}, {"cell": 13, "value": 1, "landed": 5, "k": 1}, {"cell": 14, "value": 2, "landed": 6, "k": 0}, {"cell": 15, "value": 1, "landed": 5, "k": 1}, {"cell": 18, "value": 1, "landed": 1, "k": 1}, {"cell": 20, "value": 2, "landed": 0, "k": 1}, {"cell": 21, "value": 3, "landed": 0, "k": 1}, {"cell": 22, "value": 1, "landed": 1, "k": 0}, {"cell": 24, "value": 2, "landed": 0, "k": 1}, {"cell": 25, "value": 1, "landed": 0, "k": 0}, {"cell": 28, "value": 3, "landed": 0, "k": 0}], "lit": [0, 0, 0, 1, 1, 0, 0, 1, 2, 1, 1, 1, 2, 2, 5, 5, 6, 5, 3, 4, 4, 3, 5, 3, 1, 6, 5, 3, 5, 2], "rings": [0, 0, 0, 1, 1, 0, 0, 1, 2, 1, 1, 1, 2, 2, 4, 2, 3, 3, 2, 3, 2, 2, 3, 2, 1, 3, 2, 1, 2, 1], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 3, "symbol": 1, "length": 4, "cells": [3, 8, 13, 18], "multiplier": 8, "win": 560}, {"line": 4, "symbol": 2, "length": 3, "cells": [4, 9, 14], "multiplier": 7, "win": 280}, {"line": 12, "symbol": 1, "length": 4, "cells": [3, 9, 13, 19], "multiplier": 8, "win": 560}, {"line": 16, "symbol": 2, "length": 5, "cells": [4, 9, 13, 18, 22], "multiplier": 12, "win": 1440}, {"line": 18, "symbol": 1, "length": 5, "cells": [2, 7, 13, 18, 24], "multiplier": 7, "win": 700}], "horns": 0, "landed": [14], "win": 3540, "spinsAdded": 0, "spinsLeft": 3, "total": 7030, "capped": false}, {"grid": [1, 4, 0, 1, 2, 2, 0, 2, 0, 8, 3, 1, 0, 8, 8, 8, 2, 0, 8, 0, 8, 8, 8, 2, 8, 8, 3, 3, 8, 0], "subs": [{"cell": 9, "value": 1, "landed": 0, "k": 2}, {"cell": 13, "value": 1, "landed": 5, "k": 2}, {"cell": 14, "value": 2, "landed": 6, "k": 1}, {"cell": 15, "value": 1, "landed": 5, "k": 2}, {"cell": 18, "value": 1, "landed": 1, "k": 2}, {"cell": 20, "value": 2, "landed": 0, "k": 2}, {"cell": 21, "value": 3, "landed": 0, "k": 2}, {"cell": 22, "value": 1, "landed": 1, "k": 1}, {"cell": 24, "value": 2, "landed": 0, "k": 2}, {"cell": 25, "value": 1, "landed": 0, "k": 1}, {"cell": 28, "value": 3, "landed": 0, "k": 1}], "lit": [0, 1, 2, 1, 1, 1, 3, 3, 3, 3, 5, 7, 9, 7, 2, 0, 3, 7, 7, 3, 1, 4, 9, 8, 4, 1, 4, 10, 5, 4], "rings": [0, 1, 2, 1, 1, 1, 3, 3, 2, 2, 2, 4, 5, 3, 1, 0, 3, 5, 4, 2, 1, 4, 5, 4, 2, 1, 4, 6, 3, 2], "fullFloor": false, "doubleFloor": false, "wins": [{"line": 4, "symbol": 2, "length": 3, "cells": [4, 9, 14], "multiplier": 6, "win": 240}, {"line": 12, "symbol": 1, "length": 3, "cells": [3, 9, 13], "multiplier": 11, "win": 440}, {"line": 13, "symbol": 0, "length": 3, "cells": [2, 6, 12], "multiplier": 14, "win": 560}, {"line": 14, "symbol": 0, "length": 6, "cells": [2, 8, 12, 18, 22, 28], "multiplier": 35, "win": 5950}, {"line": 16, "symbol": 2, "length": 5, "cells": [4, 9, 13, 18, 22], "multiplier": 27, "win": 3240}], "horns": 0, "landed": [], "win": 10430, "spinsAdded": 0, "spinsLeft": 2, "total": 17460, "capped": false}, {"grid": [0, 0, 0, 5, 1, 1, 0, 2, 2, 8, 0, 3, 3, 8, 8, 8, 3, 3, 8, 4, 8, 8, 8, 2, 8, 8, 3, 3, 8, 3], "subs": [{"cell": 9, "value": 1, "landed": 0, "k": 3}, {"cell": 13, "value": 1, "landed": 5, "k": 3}, {"cell": 14, "value": 2, "landed": 6, "k": 2}, {"cell": 15, "value": 1, "landed": 5, "k": 3}, {"cell": 18, "value": 1, "landed": 1, "k": 3}, {"cell": 20, "value": 2, "landed": 0, "k": 3}, {"cell": 21, "value": 3, "landed": 0, "k": 3}, {"cell": 22, "value": 1, "landed": 1, "k": 2}, {"cell": 24, "value": 2, "landed": 0, "k": 3}, {"cell": 25, "value": 1, "landed": 0, "k": 2}, {"cell": 28, "value": 3, "landed": 0, "k": 2}], "lit": [6, 6, 8, 8, 6, 14, 16, 18, 16, 10, 6, 8, 6, 8, 8, 8, 14, 12, 12, 14, 6, 12, 8, 12, 14, 6, 12, 4, 8, 10], "rings": [3, 3, 3, 3, 2, 4, 4, 4, 4, 2, 3, 3, 2, 3, 2, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 3, 3, 2, 3, 3], "fullFloor": true, "doubleFloor": true, "wins": [], "horns": 0, "landed": [], "win": 2482540, "spinsAdded": 0, "spinsLeft": 0, "total": 2500000, "capped": true}], "fullFloors": 1, "doubleFloor": true, "win": 2500000}, "win": 2500000, "baseWin": 0, "dropWin": 2500000, "triggered": true, "doubleFloor": true, "capped": true}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
@@ -3103,6 +3278,7 @@ components:
         rivals: { $ref: '#/components/schemas/RivalsRound' }
         frames: { $ref: '#/components/schemas/FramesRound' }
         scratch: { $ref: '#/components/schemas/ScratchRound' }
+        rings: { $ref: '#/components/schemas/RingsRound' }
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Present only for a free round (see Free rounds), which has no bet transaction.
@@ -3368,6 +3544,23 @@ components:
             silver: { type: integer, minimum: 0, multipleOf: 10, description: 'What the silver card won; 0 when the round did not play one.' }
             gold: { type: integer, minimum: 0, multipleOf: 10, description: 'What the gold card won; 0 when the round did not reach gold.' }
             cut: { type: integer, minimum: 0, multipleOf: 10, description: 'What the cap took off the cards'' sum; 0 unless the script is `capped`.' }
+    RingsRound:
+      type: object
+      description: Rings rounds only; absent for other games.
+      required: [mode, bet, cost, win_x100]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited, the bet transaction's `amount`; 0 for a free round.
+        win_x100:
+          type: object
+          description: The win split, in hundredths of the play amount, the script's `baseWin` and `dropWin`. The payout is `floor(bet * (base + drop) / 100)`.
+          required: [base, drop]
+          properties:
+            base: { type: integer, minimum: 0, multipleOf: 10, description: 'What the base spin won (the cap on its Double Floor); 0 for a bought round.' }
+            drop: { type: integer, minimum: 0, multipleOf: 10, description: "What the Drop's spins won, held to what was left under `cap`; 0 when it did not start." }
     HoldAndWinRound:
       type: object
       description: Hold-and-win rounds only; absent for other games.
@@ -3527,7 +3720,7 @@ components:
             reward's, and the reward is neither cancelled nor expired and has rounds left. Soonest `expires_at` first.
           items: { $ref: '#/components/schemas/OpenReward' }
         game:
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch and galton games only. The display model; `kind` tells the families apart.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings and galton games only. The display model; `kind` tells the families apart.
           oneOf:
             - $ref: '#/components/schemas/HoldAndWinGame'
             - $ref: '#/components/schemas/PayAnywhereGame'
@@ -3544,11 +3737,12 @@ components:
             - $ref: '#/components/schemas/RivalsGame'
             - $ref: '#/components/schemas/FramesGame'
             - $ref: '#/components/schemas/ScratchGame'
+            - $ref: '#/components/schemas/RingsGame'
             - $ref: '#/components/schemas/GaltonGame'
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and scratch games only. The play amounts this session may use, smallest first: the
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch and rings games only. The play amounts this session may use, smallest first: the
             operator's minimum stake for the currency, then every amount of 1, 2 or 5 times a power of ten minor units
             above it, up to the maximum stake, at most 16 amounts in all. A scratch game's are instead the prices of its
             list for the session's currency (`game.prices`) that are inside the stake limits.
@@ -3557,10 +3751,10 @@ components:
           items: { $ref: '#/components/schemas/PositiveAmount' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and scratch games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, starfall, wall, hotlane, silver or gold round in this game and currency when it is in `bets`, otherwise the smallest.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch and rings games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, starfall, wall, hotlane, silver or gold round in this game and currency when it is in `bets`, otherwise the smallest.
         stake_limits:
           type: object
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
           required: [min, max]
           properties:
             min: { $ref: '#/components/schemas/PositiveAmount' }
@@ -3585,10 +3779,10 @@ components:
         request_id: { type: string, description: 'Idempotency key, unique per game session.' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch round, which debits its `cost`; a scratch round's is a price on the game's list.
+          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch or rings round, which debits its `cost`; a scratch round's is a price on the game's list.
         mode:
           $ref: '#/components/schemas/RoundModeRequest'
-          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice and rivals games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and frames games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds and ice games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only; `silver` and `gold` for scratch games only.
+          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals and rings games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and rings games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers and folds games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds and ice games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only; `silver` and `gold` for scratch games only; `loud` and `heavy` for rings games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -3608,7 +3802,7 @@ components:
           $ref: '#/components/schemas/GaltonRisk'
           description: Galton games only, required for them.
     GameRoundResponse:
-      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames`, `scratch` or `galton`). Their required fields and scripts differ, so a response matches only its own."
+      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames`, `scratch`, `rings` or `galton`). Their required fields and scripts differ, so a response matches only its own."
       anyOf:
         - $ref: '#/components/schemas/WeightedRoundResponse'
         - $ref: '#/components/schemas/HoldAndWinRoundResponse'
@@ -3626,6 +3820,7 @@ components:
         - $ref: '#/components/schemas/RivalsRoundResponse'
         - $ref: '#/components/schemas/FramesRoundResponse'
         - $ref: '#/components/schemas/ScratchRoundResponse'
+        - $ref: '#/components/schemas/RingsRoundResponse'
         - $ref: '#/components/schemas/GaltonRoundResponse'
     WeightedRoundResponse:
       type: object
@@ -3886,6 +4081,22 @@ components:
         balance: { $ref: '#/components/schemas/Amount' }
         script: { $ref: '#/components/schemas/ScratchScript' }
         reward: { $ref: '#/components/schemas/RoundReward' }
+    RingsRoundResponse:
+      type: object
+      required: [round_id, mode, bet, cost, payout, balance, script]
+      properties:
+        round_id: { type: string, description: 'For a fun round, an id for the client only: it is never recorded.' }
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited by the wallet bet; 0 for a free round.
+        payout:
+          $ref: '#/components/schemas/Amount'
+          description: The amount credited by the wallet win, `floor(bet * script.win / 100)`.
+        balance: { $ref: '#/components/schemas/Amount' }
+        script: { $ref: '#/components/schemas/RingsScript' }
+        reward: { $ref: '#/components/schemas/RoundReward' }
     GaltonRoundResponse:
       type: object
       required: [round_id, bet, payout, balance, script]
@@ -3922,11 +4133,11 @@ components:
         multiplier: { type: integer, minimum: 0, maximum: 100000, description: "The table's multiplier for `slot`, in hundredths of the bet." }
     RoundMode:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice and rivals games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals and frames games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds and ice games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games; `silver` and `gold` in scratch games (see Games).'
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy]
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals and rings games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and rings games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers and folds games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds and ice games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games; `silver` and `gold` in scratch games; `loud` and `heavy` in rings games (see Games).'
     RoundModeRequest:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, polish, rose]
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, polish, rose]
       description: A round request's mode, a `RoundMode`. `polish` and `rose` are the former spellings of `charged` and `singularity` and mean the same in any round request; they are kept so that a request made before Foldline was renamed can be retried as it was sent. Clients send `charged` and `singularity`.
     Pots:
       type: array
@@ -4589,7 +4800,7 @@ components:
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames and scratch games only. The play amounts a session in this currency offers, as
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch and rings games only. The play amounts a session in this currency offers, as
             `/game/open`'s `bets`; for a scratch game, the prices of its list for this currency inside the stake limits. A
             reward's `bet` for this game must be one of them.
           minItems: 1
@@ -4616,7 +4827,7 @@ components:
         rounds: { type: integer, minimum: 1, maximum: 1000, description: The number of free rounds. }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames or scratch round's play amount.
+          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch or rings round's play amount.
         expires_at:
           type: string
           format: date-time
@@ -6830,6 +7041,230 @@ components:
       description: "A symbol, by its id in the display model's `symbols` (0-7 prize symbols, 8 `wheel`, 9 `duck`, 10 `mallet`, 11 `ticket`, 12 `crown`)."
       minimum: 0
       maximum: 12
+    RingsGame:
+      type: object
+      description: |
+        Rings only. What the client draws and explains, without the engine: the ten symbols, the lines, the line pays for 3
+        to 6 of a kind, the values a Sub can carry, the Air Horns that start the Drop and its spins, the retrigger, how
+        each bought mode starts, the cap and the prices. Full Floor (every tile lit doubles every lit value) and Double
+        Floor (every tile under two rings or more wins `cap`) are rules of the family and have no fields. The reel weights
+        and value tables stay on the server. Amounts (`pays`, `cap`, `costs`) are in hundredths of the play amount. The
+        game's RTP is on its game sheets. The floor is 6 reels by 5 rows; a tile is `reel * 5 + row`, row 0 at the top.
+      required: [kind, id, version, name, symbols, lines, pays, values, triggerAt, dropSpins, retriggerAt, retriggerSpins, boughtSpins, loudSubs, heavySubs, cap, costs]
+      properties:
+        kind: { type: string, const: rings }
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: "The game's version; rounds record it." }
+        name: { type: string }
+        symbols:
+          type: array
+          description: 'The ten symbols, by id: 0 to 3 the lows, 4 to 7 the highs (7 the highest), 8 the Sub (wild on its own tile) and 9 the Air Horn (scatter).'
+          minItems: 10
+          maxItems: 10
+          items:
+            type: object
+            required: [id, key, name]
+            properties:
+              id: { $ref: '#/components/schemas/RingsSymbol' }
+              key: { type: string }
+              name: { type: string }
+        lines:
+          type: array
+          description: The lines, each the row (0 at the top to 4) it takes on reels 1 to 6. They are read from reel 1.
+          minItems: 1
+          maxItems: 50
+          items: { type: array, minItems: 6, maxItems: 6, items: { type: integer, minimum: 0, maximum: 4 } }
+        pays:
+          type: array
+          description: "Per paying symbol 0 to 7, what one line wins for a run of 3, 4, 5 and 6, before the lit values multiply it. A run of Subs alone wins symbol 7's."
+          minItems: 8
+          maxItems: 8
+          items: { type: array, minItems: 4, maxItems: 4, items: { type: integer, minimum: 10, multipleOf: 10 } }
+        values:
+          type: array
+          description: The values a Sub can carry, drawn when it lands.
+          minItems: 1
+          maxItems: 16
+          items: { type: integer, minimum: 1, maximum: 100 }
+        triggerAt: { type: integer, minimum: 1, maximum: 30, description: 'The Air Horns on a base spin that start the Drop.' }
+        dropSpins:
+          type: array
+          description: 'The spins the Drop starts with for `triggerAt`, `triggerAt + 1`, ... Air Horns; more than the list covers start its last entry.'
+          minItems: 1
+          maxItems: 30
+          items: { type: integer, minimum: 1, maximum: 200 }
+        retriggerAt: { type: integer, minimum: 1, maximum: 30, description: 'The Air Horns on a Drop spin that add `retriggerSpins`.' }
+        retriggerSpins: { type: integer, minimum: 0, maximum: 200, description: 'The spins a retrigger adds; the Drop never plays more than 200 in all.' }
+        boughtSpins: { type: integer, minimum: 1, maximum: 200, description: 'The spins a bought Drop (`bonus`, `loud`, `heavy`) starts with.' }
+        loudSubs: { type: integer, minimum: 0, maximum: 30, description: 'The Subs on the floor when a `loud` round starts.' }
+        heavySubs: { type: integer, minimum: 0, maximum: 30, description: 'The Subs on the floor when a `heavy` round starts, each worth 2 or more.' }
+        cap: { type: integer, minimum: 10, multipleOf: 10, description: "The limit on a round's total win, the base spin and the Drop together, and what the Double Floor wins." }
+        costs:
+          type: object
+          description: 'What each mode but `base` (100) costs. A mode is offered only at play amounts where `bet * cost` is a multiple of 100 (see Games).'
+          required: [ante, bonus, loud, heavy]
+          properties:
+            ante: { type: integer, minimum: 1 }
+            bonus: { type: integer, minimum: 1 }
+            loud: { type: integer, minimum: 1 }
+            heavy: { type: integer, minimum: 1 }
+    RingsScript:
+      type: object
+      description: |
+        One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
+        amount. Tiles are `reel * 5 + row` on the 6 by 5 floor, reel 0 at the left and row 0 at the top; symbols are the ids
+        of the display model's `symbols`. A `base` or `ante` round has a base spin, and the Drop when it showed `triggerAt`
+        Air Horns or more and had not reached `cap`; a bought round (`bonus`, `loud`, `heavy`) is the Drop alone.
+        `baseWin + dropWin` is `win`.
+      required: [mode, base, drop, win, baseWin, dropWin, triggered, doubleFloor, capped]
+      properties:
+        mode: { $ref: '#/components/schemas/RoundMode' }
+        base:
+          description: 'The base spin; `null` for a bought round.'
+          oneOf:
+            - $ref: '#/components/schemas/RingsBaseSpin'
+            - { type: 'null' }
+        drop:
+          description: 'The Drop; `null` when it did not start.'
+          oneOf:
+            - $ref: '#/components/schemas/RingsDrop'
+            - { type: 'null' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: '`baseWin + dropWin`, at most `cap`.' }
+        baseWin: { type: integer, minimum: 0, multipleOf: 10, description: 'What the base spin won, held to `cap`; `cap` on its Double Floor; 0 for a bought round.' }
+        dropWin: { type: integer, minimum: 0, multipleOf: 10, description: "What the Drop's spins won, held to what was left under `cap`." }
+        triggered: { type: boolean, description: 'The Drop played: from the base spin, or a bought round.' }
+        doubleFloor: { type: boolean, description: 'A board of the round was a Double Floor, which won the cap.' }
+        capped: { type: boolean, description: 'The round won `cap`.' }
+    RingsBaseSpin:
+      type: object
+      description: The base spin, a board in which every Sub pulses once (lighting `k` 0 and 1), and what it won.
+      required: [grid, subs, lit, rings, fullFloor, doubleFloor, wins, horns, win]
+      properties:
+        grid: { $ref: '#/components/schemas/RingsGrid' }
+        subs:
+          type: array
+          description: Every Sub on the board, in tile order, each with `landed` 0 and `k` 1.
+          maxItems: 30
+          items: { $ref: '#/components/schemas/RingsSub' }
+        lit: { $ref: '#/components/schemas/RingsLit' }
+        rings: { $ref: '#/components/schemas/RingsRingCount' }
+        fullFloor: { type: boolean, description: 'Every tile was lit: every lit value is doubled.' }
+        doubleFloor: { type: boolean, description: 'Every tile was under two rings or more: the board won `cap` and no line was counted.' }
+        wins:
+          type: array
+          description: The line wins, by line; none on a Double Floor.
+          maxItems: 50
+          items: { $ref: '#/components/schemas/RingsLineWin' }
+        horns: { type: integer, minimum: 0, maximum: 30, description: 'The Air Horns on the board.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: 'The line wins added up and held to `cap`; `cap` on a Double Floor.' }
+    RingsDrop:
+      type: object
+      description: The Drop, triggered or bought, spin by spin.
+      required: [spins, start, spin, fullFloors, doubleFloor, win]
+      properties:
+        spins: { type: integer, minimum: 1, maximum: 200, description: 'The spins it started with: `dropSpins` for its Air Horns, or `boughtSpins`.' }
+        start:
+          type: array
+          description: 'The Subs a `loud` or `heavy` round starts with, in the order they were drawn, each landed on spin 0; empty otherwise.'
+          maxItems: 30
+          items: { $ref: '#/components/schemas/RingsSub' }
+        spin:
+          type: array
+          description: Every spin it played, in order; at most 200.
+          minItems: 1
+          maxItems: 200
+          items: { $ref: '#/components/schemas/RingsDropSpin' }
+        fullFloors: { type: integer, minimum: 0, description: 'The spins that were a Full Floor.' }
+        doubleFloor: { type: boolean, description: 'A spin was a Double Floor; it was the last.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "What its spins won, held to what was left under `cap`: the script's `dropWin`." }
+    RingsDropSpin:
+      type: object
+      description: One spin of the Drop. The tiles without a Sub are drawn; `grid` shows every Sub, the ones from before and the ones that landed.
+      required: [grid, subs, lit, rings, fullFloor, doubleFloor, wins, horns, landed, win, spinsAdded, spinsLeft, total, capped]
+      properties:
+        grid: { $ref: '#/components/schemas/RingsGrid' }
+        subs:
+          type: array
+          description: Every Sub on the floor this spin, in tile order, with its `k` this spin.
+          maxItems: 30
+          items: { $ref: '#/components/schemas/RingsSub' }
+        lit: { $ref: '#/components/schemas/RingsLit' }
+        rings: { $ref: '#/components/schemas/RingsRingCount' }
+        fullFloor: { type: boolean, description: 'Every tile was lit: every lit value is doubled.' }
+        doubleFloor: { type: boolean, description: 'Every tile was under two rings or more: the round won `cap` and ends here, with no line counted.' }
+        wins:
+          type: array
+          description: The line wins, by line; none on a Double Floor.
+          maxItems: 50
+          items: { $ref: '#/components/schemas/RingsLineWin' }
+        horns: { type: integer, minimum: 0, maximum: 30, description: 'The Air Horns on the board.' }
+        landed:
+          type: array
+          description: The tiles of the Subs that landed this spin, in tile order.
+          maxItems: 30
+          items: { $ref: '#/components/schemas/RingsTile' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: 'What this spin won, held to what was left under `cap`.' }
+        spinsAdded: { type: integer, minimum: 0, description: 'The spins a retrigger added this spin; 0 without one.' }
+        spinsLeft: { type: integer, minimum: 0, description: 'The spins left after this one; 0 when it reached the cap.' }
+        total: { type: integer, minimum: 0, multipleOf: 10, description: "The Drop's win so far, this spin included." }
+        capped: { type: boolean, description: 'This spin brought the round to `cap`; the Drop ends here.' }
+    RingsSub:
+      type: object
+      description: A Sub on the floor.
+      required: [cell, value, landed, k]
+      properties:
+        cell: { $ref: '#/components/schemas/RingsTile' }
+        value: { type: integer, minimum: 1, maximum: 100, description: 'Its value, one of `values`; it never changes.' }
+        landed: { type: integer, minimum: 0, maximum: 199, description: 'The Drop spin it landed on, from 0; 0 in the base spin and for a starting Sub.' }
+        k:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: "Its ring's distance this spin: 1 in the base spin, whose pulse lights 0 and 1; in the Drop the spins since it landed, wrapping to 0 past the floor's farthest edge from it."
+    RingsLineWin:
+      type: object
+      description: One line's win, its best run from reel 1.
+      required: [line, symbol, length, cells, multiplier, win]
+      properties:
+        line: { type: integer, minimum: 0, maximum: 49, description: 'Index into `lines`.' }
+        symbol: { type: integer, minimum: 0, maximum: 7, description: 'The paying symbol it wins as; a run of Subs alone wins as 7.' }
+        length: { type: integer, minimum: 3, maximum: 6 }
+        cells:
+          type: array
+          description: The tiles of the run, one per reel from reel 1.
+          minItems: 3
+          maxItems: 6
+          items: { $ref: '#/components/schemas/RingsTile' }
+        multiplier: { type: integer, minimum: 1, description: 'The sum of the lit values on `cells`, at least 1.' }
+        win: { type: integer, minimum: 10, multipleOf: 10, description: '`pays[symbol][length - 3] * multiplier`.' }
+    RingsGrid:
+      type: array
+      description: The symbol on every tile, in tile order.
+      minItems: 30
+      maxItems: 30
+      items: { $ref: '#/components/schemas/RingsSymbol' }
+    RingsLit:
+      type: array
+      description: Per tile, the sum of the values of the rings on it this spin, doubled on a Full Floor; 0 when dark.
+      minItems: 30
+      maxItems: 30
+      items: { type: integer, minimum: 0 }
+    RingsRingCount:
+      type: array
+      description: Per tile, the rings on it this spin.
+      minItems: 30
+      maxItems: 30
+      items: { type: integer, minimum: 0, maximum: 30 }
+    RingsTile:
+      type: integer
+      description: A tile, `reel * 5 + row`.
+      minimum: 0
+      maximum: 29
+    RingsSymbol:
+      type: integer
+      description: "A symbol, by its id in the display model's `symbols` (0-7 paying, 8 the Sub, 9 the Air Horn)."
+      minimum: 0
+      maximum: 9
     GaltonTables:
       type: object
       description: |
