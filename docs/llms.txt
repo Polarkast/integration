@@ -33,6 +33,7 @@
 - [sign-war.md](sign-war.md): the game Sign War: what your wallet sees, play amounts, the five modes, the takeover, the surge, the Blackout and the whole street, fun mode.
 - [tenth-frame.md](tenth-frame.md): the game Tenth Frame: what your wallet sees, play amounts, the seven modes, Spare and Strike carries, the 10-Frame League Game and Perfect 300, fun mode.
 - [subfloor.md](subfloor.md): the game Subfloor: what your wallet sees, play amounts, the five modes, the subs and their rings, the Drop, Full Floor and Double Floor, fun mode.
+- [cartastrophe.md](cartastrophe.md): the game Cartastrophe: what your wallet sees, play amounts, the six modes, the trolley chain and its marks, the Trolley Run, Closing Time and the full car park, fun mode.
 - [fairground-gold.md](fairground-gold.md): the game Fairground Gold: what your wallet sees, fixed ticket prices per currency, the three tickets, the bonus games and the ticket ladder, fun mode.
 - [openapi.yaml](openapi.yaml): the spec. Consult it for every field, range and status.
 - [skills/integrate/SKILL.md](skills/integrate/SKILL.md): the same procedure as a skill.
