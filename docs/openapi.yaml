@@ -712,6 +712,12 @@ info:
       pots. Polarkast keeps no pots between rounds. (4 Star Dragons version 1 kept each player's pots between rounds; its
       rounds show the pots they started from. In versions 1 and 2 only `triggerAt` coins started the feature.)
 
+    Base rounds only: a session launched with `base_only: true` (see `LaunchRequest`) offers `base` rounds only, in
+    every game. A round in any other mode (a bought round, an ante or any other mode above) is `INVALID_REQUEST`,
+    refused before any wallet call, so nothing is debited; `/game/open` says so with `base_only: true`. A free round is
+    always `base` and plays as usual. The field is fixed for the session, a fun session included. Without it, or with
+    `false`, a session offers every mode its game has.
+
     `GET /v1/games` lists the games for the calling operator: RTP per mode, the stakes each of its currencies allows,
     whether the game is enabled for it, and the display and retirement details an operator's lobby needs. A game
     that comes in several RTP variants lists each variant as its own `game_id` with its own RTP; enable the one you
@@ -1012,6 +1018,14 @@ paths:
                   brand: brand_north
                   country: SE
                   lobby_url: https://casino.example/lobby
+              base_only:
+                value:
+                  session_token: sess_8f3a
+                  player_id: player-42
+                  game_id: nova-forge
+                  currency: EUR
+                  language: en
+                  base_only: true
               fun:
                 value:
                   mode: fun
@@ -1755,6 +1769,8 @@ paths:
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
         ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, needle or lift round in any mode but `base` (and an offers `rare` round) only where
         its cost is a whole number of minor units (see Games).
+        A session launched with `base_only: true` carries `base_only: true` and offers `base` rounds only: no other mode
+        is possible in it (see Games).
         A money session also carries `rewards`: the player's rewards this session can play now (see Free rounds).
       security: []
       requestBody:
@@ -2480,7 +2496,8 @@ paths:
         returned with their own code and status.
         Before a new `request_id` is taken and before any wallet call, the round is refused when the operator is
         suspended (`OPERATOR_SUSPENDED`), the game is no longer enabled for it or is switched off (`NOT_AVAILABLE`),
-        or the amount to debit is outside the operator's stake limits for the currency (`INVALID_REQUEST`); a repeated
+        or the amount to debit is outside the operator's stake limits for the currency (`INVALID_REQUEST`), or the
+        session was launched with `base_only: true` and `mode` is not `base` (`INVALID_REQUEST`, see Games); a repeated
         `request_id` still gets its stored result.
         Weighted games: `mode` is `base` or absent; the wallet bet is `bet`. `force_outcome` is an index into the
         game's outcome table and works only for sandbox operators (otherwise `INVALID_REQUEST`).
@@ -3886,6 +3903,10 @@ components:
           type: string
           pattern: '^[A-Z]{2}$'
           description: Optional. The player's country, ISO 3166-1 alpha-2, uppercase. A game blocked in this country is `NOT_AVAILABLE`. Stored on the session.
+        base_only:
+          type: boolean
+          default: false
+          description: Optional. Set `true` where your licence bans bonus buys or ante bets. The session then offers `base` rounds only, in every game; a round in any other mode is `INVALID_REQUEST` and nothing is debited (see Games). Stored on the session. Absent or `false`, the session offers every mode its game has.
         lobby_url:
           type: string
           format: uri
@@ -4452,6 +4473,10 @@ components:
           type: boolean
           const: true
           description: Present, and true, only for a fun session (see Fun mode). Its balance is play money.
+        base_only:
+          type: boolean
+          const: true
+          description: 'Present, and true, only when the launch had `base_only: true`. The session offers `base` rounds only (see Games); the client offers no other mode.'
         lobby_url:
           type: string
           format: uri
@@ -5520,7 +5545,7 @@ components:
         rtp: { type: integer, minimum: 0, description: 'The return of a `base` round, from the game''s math.' }
         modes:
           type: array
-          description: The round modes the game offers (see Games), `base` first.
+          description: The round modes the game offers (see Games), `base` first. A session launched with `base_only` offers `base` only.
           minItems: 1
           items:
             type: object
