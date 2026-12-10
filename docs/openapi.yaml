@@ -5265,8 +5265,8 @@ components:
       description: |
         One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
         amount. Cells are `column * 5 + row` on the 6 by 5 board, row 0 at the top. A bought round has no base spin
-        (`base` is `null`); a base or ante round has free spins when its base spin shows at least `triggerAt` scatters
-        and has not reached `cap`.
+        (`base` is `null`), and carries the `trigger` board its free spins open on; a base or ante round has free spins
+        when its base spin shows at least `triggerAt` scatters and has not reached `cap`.
       required: [mode, base, free, win, baseWin, freeWin, triggered, capped]
       properties:
         mode: { $ref: '#/components/schemas/RoundMode' }
@@ -5281,6 +5281,17 @@ components:
         freeWin: { type: integer, minimum: 0, description: The free spins' wins added together. }
         triggered: { type: boolean, description: The base spin showed at least `triggerAt` scatters (always true for a bought round). }
         capped: { type: boolean, description: The round reached `cap`. }
+        trigger:
+          type: array
+          description: |
+            A bought round's trigger board, the board its free spins open on: the symbol on every cell, in cell order, as
+            a base spin's board lands when natural play starts free spins. It holds exactly `triggerAt` scatters (9), no
+            multiplier symbol (10), and no paying symbol `tiers[0]` times or more, so it tumbles and wins nothing. It pays
+            nothing, its scatters' `scatterPays` included; the round's win is its free spins'. Present in every `buy`
+            round, absent in `base` and `ante` rounds and in bought rounds played before it was added.
+          minItems: 30
+          maxItems: 30
+          items: { type: integer, minimum: 0, maximum: 9 }
     PayAnywhereBoard:
       type: object
       description: One board as it landed, its tumbles and what they came to.
