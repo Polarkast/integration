@@ -1027,6 +1027,14 @@ paths:
                   currency: EUR
                   language: en
                   base_only: true
+              light:
+                value:
+                  session_token: sess_8f3a
+                  player_id: player-42
+                  game_id: stub
+                  currency: EUR
+                  language: en
+                  client: light
               fun:
                 value:
                   mode: fun
@@ -3914,6 +3922,10 @@ components:
           maxLength: 2048
           pattern: '^https?://[^\s]+$'
           description: Optional. `http://` or `https://` URL of the operator's lobby, the target of the game's home button. Returned by `/game/open`.
+        client:
+          type: string
+          enum: [light]
+          description: Optional. `light` opens the game's light version, a smaller version of the same game for slow connections, for real and fun play. A game without one opens its normal page, never an error. Absent, the normal page opens, which may switch to the light version by itself when the browser reports a slow connection or data saver. Any other value is `INVALID_REQUEST`. The `game_id`, RTP, rounds and wallet calls are the same either way.
     LaunchResponse:
       type: object
       required: [game_url]
