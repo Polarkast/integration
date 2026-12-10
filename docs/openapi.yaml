@@ -146,7 +146,9 @@ info:
       left. Storey `window` (12) is the Window, which awards nothing by itself either: it starts the Rescue,
       `rescueSpins` spins with the whole middle reel wild and every win multiplied by `rescueMultiplier`. `bonus` and
       `storm` start the Tower at storey 0, `balcony` at storey `starts.balcony` and `lastflight` at storey
-      `starts.lastflight`. There is no fixed top win, only the limit on a round's total: a round never wins more
+      `starts.lastflight`; their script also carries `trigger`, the board the Tower opens from: the Prince on the top
+      row of the second or third reel, where a natural Tower starts, and no line win. It pays nothing and is drawn after
+      the Tower and the Rescue. There is no fixed top win, only the limit on a round's total: a round never wins more
       than `cap`, and it ends at once when its running total reaches `cap`.
 
     - Lean (`the-overhang`): the same play amount and `base` round, with four more modes instead of `buy`. `ante` is a
@@ -2837,7 +2839,7 @@ paths:
                     cost: 6059
                     payout: 5000
                     balance: 98941
-                    script: {"mode": "storm", "base": [], "startStorey": 0, "tower": [{"grid": [8, 2, 2, 6, 4, 8, 4, 4, 2, 1, 9, 8, 8, 8, 8, 7, 8, 0, 5, 7], "wins": [{"line": 4, "symbol": 8, "length": 5, "cells": [0, 5, 10, 13, 16], "win": 5000, "viaPrince": true}], "storey": 0, "grips": 2, "multiplier": 2, "rope": null, "lifted": 1, "storeyAfter": 1, "gripsAfter": 2, "win": 5000, "total": 5000, "capped": false}, {"grid": [1, 1, 1, 0, 4, 3, 6, 1, 8, 8, 9, 5, 8, 7, 0, 6, 5, 8, 8, 8], "wins": [], "storey": 1, "grips": 2, "multiplier": 2, "rope": null, "lifted": 0, "storeyAfter": 1, "gripsAfter": 1, "win": 0, "total": 5000, "capped": false}, {"grid": [0, 4, 4, 0, 8, 6, 2, 3, 3, 8, 9, 7, 8, 8, 4, 7, 6, 7, 7, 5], "wins": [], "storey": 1, "grips": 1, "multiplier": 2, "rope": null, "lifted": 0, "storeyAfter": 1, "gripsAfter": 0, "win": 0, "total": 5000, "capped": false}], "rescue": [], "win": 5000, "baseWin": 0, "towerWin": 5000, "rescueWin": 0, "triggered": true, "window": false, "capped": false}
+                    script: {"mode": "storm", "base": [], "startStorey": 0, "tower": [{"grid": [8, 2, 2, 6, 4, 8, 4, 4, 2, 1, 9, 8, 8, 8, 8, 7, 8, 0, 5, 7], "wins": [{"line": 4, "symbol": 8, "length": 5, "cells": [0, 5, 10, 13, 16], "win": 5000, "viaPrince": true}], "storey": 0, "grips": 2, "multiplier": 2, "rope": null, "lifted": 1, "storeyAfter": 1, "gripsAfter": 2, "win": 5000, "total": 5000, "capped": false}, {"grid": [1, 1, 1, 0, 4, 3, 6, 1, 8, 8, 9, 5, 8, 7, 0, 6, 5, 8, 8, 8], "wins": [], "storey": 1, "grips": 2, "multiplier": 2, "rope": null, "lifted": 0, "storeyAfter": 1, "gripsAfter": 1, "win": 0, "total": 5000, "capped": false}, {"grid": [0, 4, 4, 0, 8, 6, 2, 3, 3, 8, 9, 7, 8, 8, 4, 7, 6, 7, 7, 5], "wins": [], "storey": 1, "grips": 1, "multiplier": 2, "rope": null, "lifted": 0, "storeyAfter": 1, "gripsAfter": 0, "win": 0, "total": 5000, "capped": false}], "rescue": [], "win": 5000, "baseWin": 0, "towerWin": 5000, "rescueWin": 0, "triggered": true, "window": false, "capped": false, "trigger": [4, 1, 4, 0, 0, 2, 5, 4, 9, 0, 2, 7, 2, 1, 7, 2, 5, 3, 6, 7]}
                 climb_rescue:
                   summary: A lastflight round, the Tower from storey 8; two Ropes lift the Prince to the Window and the Rescue plays three spins at 250 times, 5,030x in all
                   value:
@@ -2847,7 +2849,7 @@ paths:
                     cost: 45360
                     payout: 503000
                     balance: 557640
-                    script: {"mode": "lastflight", "base": [], "startStorey": 8, "tower": [{"grid": [2, 2, 0, 1, 4, 3, 4, 6, 2, 2, 9, 1, 8, 7, 7, 7, 8, 2, 8, 8], "wins": [], "storey": 8, "grips": 3, "multiplier": 15, "rope": null, "lifted": 0, "storeyAfter": 8, "gripsAfter": 2, "win": 0, "total": 0, "capped": false}, {"grid": [1, 0, 8, 2, 4, 3, 7, 0, 6, 5, 9, 7, 8, 7, 8, 8, 7, 8, 8, 8], "wins": [], "storey": 8, "grips": 2, "multiplier": 15, "rope": null, "lifted": 0, "storeyAfter": 8, "gripsAfter": 1, "win": 0, "total": 0, "capped": false}, {"grid": [0, 7, 1, 2, 4, 7, 8, 3, 4, 10, 9, 7, 8, 8, 8, 8, 8, 8, 8, 5], "wins": [{"line": 10, "symbol": 7, "length": 3, "cells": [1, 5, 10], "win": 3000, "viaPrince": true}], "storey": 8, "grips": 1, "multiplier": 15, "rope": 9, "lifted": 2, "storeyAfter": 10, "gripsAfter": 3, "win": 3000, "total": 3000, "capped": false}, {"grid": [2, 2, 1, 2, 4, 3, 4, 4, 7, 10, 9, 8, 8, 8, 8, 7, 8, 7, 8, 8], "wins": [], "storey": 10, "grips": 3, "multiplier": 50, "rope": 9, "lifted": 2, "storeyAfter": 12, "gripsAfter": 3, "win": 0, "total": 3000, "capped": false}], "rescue": [{"grid": [7, 8, 8, 5, 7, 6, 7, 6, 9, 9, 9, 9, 7, 8, 7, 6, 8, 8, 6, 6], "wins": [{"line": 0, "symbol": 7, "length": 4, "cells": [0, 4, 8, 12], "win": 125000, "viaPrince": true}, {"line": 8, "symbol": 7, "length": 4, "cells": [0, 4, 9, 12], "win": 125000, "viaPrince": true}], "multiplier": 250, "win": 250000, "total": 250000, "capped": false}, {"grid": [8, 5, 8, 7, 6, 6, 7, 5, 9, 9, 9, 9, 6, 8, 7, 5, 7, 7, 5, 8], "wins": [{"line": 5, "symbol": 7, "length": 4, "cells": [3, 6, 9, 14], "win": 125000, "viaPrince": true}, {"line": 17, "symbol": 7, "length": 4, "cells": [3, 6, 10, 14], "win": 125000, "viaPrince": true}], "multiplier": 250, "win": 250000, "total": 500000, "capped": false}, {"grid": [7, 8, 5, 8, 6, 6, 7, 7, 9, 9, 9, 9, 6, 5, 8, 8, 7, 6, 8, 7], "wins": [], "multiplier": 250, "win": 0, "total": 500000, "capped": false}], "win": 503000, "baseWin": 0, "towerWin": 3000, "rescueWin": 500000, "triggered": true, "window": true, "capped": false}
+                    script: {"mode": "lastflight", "base": [], "startStorey": 8, "tower": [{"grid": [2, 2, 0, 1, 4, 3, 4, 6, 2, 2, 9, 1, 8, 7, 7, 7, 8, 2, 8, 8], "wins": [], "storey": 8, "grips": 3, "multiplier": 15, "rope": null, "lifted": 0, "storeyAfter": 8, "gripsAfter": 2, "win": 0, "total": 0, "capped": false}, {"grid": [1, 0, 8, 2, 4, 3, 7, 0, 6, 5, 9, 7, 8, 7, 8, 8, 7, 8, 8, 8], "wins": [], "storey": 8, "grips": 2, "multiplier": 15, "rope": null, "lifted": 0, "storeyAfter": 8, "gripsAfter": 1, "win": 0, "total": 0, "capped": false}, {"grid": [0, 7, 1, 2, 4, 7, 8, 3, 4, 10, 9, 7, 8, 8, 8, 8, 8, 8, 8, 5], "wins": [{"line": 10, "symbol": 7, "length": 3, "cells": [1, 5, 10], "win": 3000, "viaPrince": true}], "storey": 8, "grips": 1, "multiplier": 15, "rope": 9, "lifted": 2, "storeyAfter": 10, "gripsAfter": 3, "win": 3000, "total": 3000, "capped": false}, {"grid": [2, 2, 1, 2, 4, 3, 4, 4, 7, 10, 9, 8, 8, 8, 8, 7, 8, 7, 8, 8], "wins": [], "storey": 10, "grips": 3, "multiplier": 50, "rope": 9, "lifted": 2, "storeyAfter": 12, "gripsAfter": 3, "win": 0, "total": 3000, "capped": false}], "rescue": [{"grid": [7, 8, 8, 5, 7, 6, 7, 6, 9, 9, 9, 9, 7, 8, 7, 6, 8, 8, 6, 6], "wins": [{"line": 0, "symbol": 7, "length": 4, "cells": [0, 4, 8, 12], "win": 125000, "viaPrince": true}, {"line": 8, "symbol": 7, "length": 4, "cells": [0, 4, 9, 12], "win": 125000, "viaPrince": true}], "multiplier": 250, "win": 250000, "total": 250000, "capped": false}, {"grid": [8, 5, 8, 7, 6, 6, 7, 5, 9, 9, 9, 9, 6, 8, 7, 5, 7, 7, 5, 8], "wins": [{"line": 5, "symbol": 7, "length": 4, "cells": [3, 6, 9, 14], "win": 125000, "viaPrince": true}, {"line": 17, "symbol": 7, "length": 4, "cells": [3, 6, 10, 14], "win": 125000, "viaPrince": true}], "multiplier": 250, "win": 250000, "total": 500000, "capped": false}, {"grid": [7, 8, 5, 8, 6, 6, 7, 7, 9, 9, 9, 9, 6, 5, 8, 8, 7, 6, 8, 7], "wins": [], "multiplier": 250, "win": 0, "total": 500000, "capped": false}], "win": 503000, "baseWin": 0, "towerWin": 3000, "rescueWin": 500000, "triggered": true, "window": true, "capped": false, "trigger": [6, 1, 3, 8, 9, 4, 3, 5, 5, 8, 1, 2, 4, 8, 8, 0, 3, 1, 3, 3]}
                 lean:
                   summary: A base spin that wins with the truck leaning, so the notch's multiplier is in every win; no bonus starts
                   value:
@@ -6125,8 +6127,8 @@ components:
         amount. Cells are `column * 4 + row` on the 5 by 4 board, row 0 at the top and row 3 at the bottom. A `base`,
         `ante` or `wall` round has one base board for the spin and one more for each row the Prince climbed onto; a
         bought round (`bonus`, `storm`, `balcony`, `lastflight`) has none. The Tower plays when the Prince climbed off
-        the top row, or at once in a bought round; the Rescue plays when the Tower reached the Window. A round that
-        reaches `cap` ends on that board.
+        the top row, or at once in a bought round, which also carries the `trigger` board the Tower opens from; the
+        Rescue plays when the Tower reached the Window. A round that reaches `cap` ends on that board.
       required: [mode, base, startStorey, tower, rescue, win, baseWin, towerWin, rescueWin, triggered, window, capped]
       properties:
         mode: { $ref: '#/components/schemas/RoundMode' }
@@ -6156,6 +6158,17 @@ components:
         triggered: { type: boolean, description: "The Tower played: the Prince climbed off the top row, or a bought round." }
         window: { type: boolean, description: "The Tower reached the Window and the Rescue played." }
         capped: { type: boolean, description: "The round reached `cap`." }
+        trigger:
+          type: array
+          description: |
+            A bought round's trigger board, the board its Tower opens from: the symbol on every cell, in cell order. The
+            Prince (9) stands on row 0 of the second or third reel (cell 4 or 8), where he is when a natural Tower starts
+            with his climb off the top; every other cell holds a paying symbol (0 to 8) and no line wins, so it pays
+            nothing and the round's win is its Tower's and its Rescue's. Present in every `bonus`, `storm`, `balcony` and
+            `lastflight` round, absent in `base`, `ante` and `wall` rounds and in bought rounds played before it was added.
+          minItems: 20
+          maxItems: 20
+          items: { type: integer, minimum: 0, maximum: 9 }
     ClimbLineWin:
       type: object
       description: "One line's win: the run, from the first reel, of the symbol on its first reel, the Prince standing in for it."
