@@ -712,7 +712,9 @@ info:
       Hold-and-win: nothing carries from round to round. Every base round starts from four empty pots. `triggerAt` coins of
       any kind on the board start the hold-and-win feature, and so does a pot that its own coins fill in the spin
       (`potSize` of them); a full pot joins the feature with its power. A bought round starts the feature with its own full
-      pots. Polarkast keeps no pots between rounds. (4 Star Dragons version 1 kept each player's pots between rounds; its
+      pots; its script also carries `trigger`, the 5 by 3 board it opens on: a base spin's landing with the round's
+      starting coins as plain coins, no other coin and no line win. It pays nothing and is drawn after the round.
+      Polarkast keeps no pots between rounds. (4 Star Dragons version 1 kept each player's pots between rounds; its
       rounds show the pots they started from. In versions 1 and 2 only `triggerAt` coins started the feature.)
 
     Base rounds only: a session launched with `base_only: true` (see `LaunchRequest`) offers `base` rounds only, in
@@ -5088,7 +5090,8 @@ components:
         One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
         amount. Cells: the 5 by 3 board is `reel * 3 + row`; the feature's 5 by 5 board is `reel * 5 + row`, whose rows
         1 to 3 are the 5 by 3 board's rows. A coin's `type` is 0 for a plain coin and `1 + p` for pot `p`'s coin.
-        A bought round has no `grid`, no line wins and no pots (`potsBefore` and `potsAfter` are `null`).
+        A bought round has no `grid`, no line wins and no pots (`potsBefore` and `potsAfter` are `null`); it carries the
+        `trigger` board it opens on.
       required: [mode, wins, grid, coins, fed, filled, collect, bonus, potsBefore, potsAfter, win, lineWin, collectWin, bonusWin, triggered, capped]
       properties:
         mode: { $ref: '#/components/schemas/RoundMode' }
@@ -5142,6 +5145,19 @@ components:
         bonusWin: { type: integer, minimum: 0 }
         triggered: { type: boolean, description: The feature ran (always true for a bought round). }
         capped: { type: boolean, description: The round reached `cap`. }
+        trigger:
+          type: array
+          description: |
+            A bought round's trigger board, the 5 by 3 board its feature opens on, as a base spin would land it: the
+            symbol id of every cell, `reel * 3 + row`. Its coins are the feature's starting coins (`bonus.start`, rows 1
+            to 3 of the feature's board), each a plain coin (10) worth what that coin is worth; there are `buyStart` of
+            them, at least `triggerAt`, so they start the feature as natural play does. Every other cell holds a paying
+            symbol (0 to 8) or the wild (9), and no line wins, so it wins nothing and pays nothing; the round's win is its
+            feature's. Present in every `buy` round, absent in `base` rounds and in bought rounds played before it was
+            added.
+          minItems: 15
+          maxItems: 15
+          items: { type: integer, minimum: 0, maximum: 10 }
     Coin:
       type: object
       required: [cell, type, value]
