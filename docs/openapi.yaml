@@ -5484,8 +5484,9 @@ components:
       description: |
         One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
         amount. Cells are `column * 5 + row` on the 6 by 5 board, row 0 at the top. A bought round has no base spin
-        (`base` is `null`) and may start with stars (`start`, `totality` only); a base or starfall round has free spins
-        when its base spin shows at least `triggerAt` Eclipse symbols and is not the Whole Sky.
+        (`base` is `null`), may start with stars (`start`, `totality` only) and carries the `trigger` board its Eclipse
+        opens on; a base or starfall round has free spins when its base spin shows at least `triggerAt` Eclipse symbols
+        and is not the Whole Sky.
       required: [mode, base, start, free, win, baseWin, freeWin, triggered, capped, wholeSky]
       properties:
         mode: { $ref: '#/components/schemas/RoundMode' }
@@ -5510,6 +5511,17 @@ components:
         triggered: { type: boolean, description: The Eclipse was played (always true for a bought round). }
         capped: { type: boolean, description: The round reached `cap`. }
         wholeSky: { type: boolean, description: Stars stood in all four corners on some board of the round. }
+        trigger:
+          type: array
+          description: |
+            A bought round's trigger board, the board its Eclipse opens on: the symbol on every cell, in cell order, as a
+            base spin's board lands when natural play starts the Eclipse with the spins a bought round plays. It holds
+            exactly `triggerAt` Eclipse symbols (9), no star (10) and no line win. It pays nothing, its Eclipse symbols'
+            `eclipsePays` included; the round's win is its free spins'. Present in every `bonus`, `bright` and `totality`
+            round, absent in `base` and `starfall` rounds and in bought rounds played before it was added.
+          minItems: 30
+          maxItems: 30
+          items: { type: integer, minimum: 0, maximum: 9 }
     StarbindBoard:
       type: object
       description: One board as it landed and what it won.
