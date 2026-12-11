@@ -62,7 +62,10 @@ info:
       spins, `extraSpins` more when the rivers first meet inside it (at once in `canal` and `flood`, which start with
       one or three rows across as canals). Each High water spin's wins are multiplied by the level the watered
       cells set when it starts (`ladders`; `torrent` has its own ladder and `spins.torrent` spins). Watering all 49
-      cells is the whole land: the round pays `cap` at once. A round never pays more than `cap`.
+      cells is the whole land: the round pays `cap` at once. A round never pays more than `cap`. A bought round's
+      script also carries `trigger`, what a base spin shows as the rivers meet: a board with no cluster on it and the
+      canal that meets them (the rows `canal` and `flood` start with; one whole row in `bonus` and `torrent`, whose
+      High water still starts dry). It pays nothing and is drawn after the round.
 
     - Offers (`bloom-or-bust`): the same play amount and `base` round, with four more modes instead of `buy`. `rare`
       is a trade at the play amount with fewer, higher offers and a longer climb; `ante` is a trade with a golden
@@ -2540,7 +2543,8 @@ paths:
         the cost is a whole number of minor units, otherwise `INVALID_REQUEST`); the wallet bet is the round's `cost`
         (see Games), and the stake limits apply to it. Nothing is kept between rounds. The response carries the round's
         `script`: the base spin (none for a bought round), the canals a `canal` or `flood` round starts with, and
-        High water's spins, each board with its tumbles, and the win split (`baseWin`, `highWin`).
+        High water's spins, each board with its tumbles, and the win split (`baseWin`, `highWin`); a bought round's
+        also has its `trigger`, which pays nothing.
         `force_outcome` is not available (`INVALID_REQUEST`).
         Offers games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is
         `base` (the default), `rare`, `ante`, `bonus` or `grand` (the last three only at play amounts where the cost is
@@ -5850,6 +5854,24 @@ components:
         triggered: { type: boolean, description: "High water was due: the base spin's canals met the rivers and the round was not already over, or a bought round." }
         capped: { type: boolean, description: "The round reached `cap`." }
         wholeLand: { type: boolean, description: "All 49 cells were watered; the round paid `cap` and ended there." }
+        trigger:
+          type: object
+          description: |
+            A bought round's trigger, what a base spin shows as the rivers meet and High water starts. It pays nothing;
+            the round's win is its High water's. Present in every `bonus`, `torrent`, `canal` and `flood` round, absent
+            in `base` and `ante` rounds and in bought rounds played before it was added.
+          required: [grid, canals]
+          properties:
+            grid:
+              type: array
+              description: The board at rest, the symbol on every cell in cell order. No cluster stands on it, so it wins nothing.
+              minItems: 49
+              maxItems: 49
+              items: { type: integer, minimum: 0, maximum: 7 }
+            canals:
+              type: array
+              description: The canal that meets the rivers, ascending, all of it watered. `start` in `canal` and `flood`; one whole row in `bonus` and `torrent`, whose High water still starts with no canal.
+              items: { type: integer, minimum: 0, maximum: 48 }
     CanalsBoard:
       type: object
       description: One board as it landed and its tumbles.
