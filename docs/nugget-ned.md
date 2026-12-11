@@ -43,4 +43,4 @@ curl -s https://sandbox.polarkast.tech/game/round -H 'Content-Type: application/
 # -> {"round_id":"...","mode":"loaded","bet":...,"cost":...,"payout":...,"balance":...,"script":{...}}
 ```
 
-Or open `game_url` in a browser and play the same three from the game's Ways to play. Each time your wallet's balance changes by exactly `-cost + payout`. Look each one up with `POST /v1/round`: its `merge.cost` is the amount your wallet was debited, and the four parts of `merge.win_x100` add up to `script.win`.
+Or open `game_url` in a browser and play the same three from the game's Bonus menu, where each opens on its trigger board, the carts that open its Mine in normal play. Each time your wallet's balance changes by exactly `-cost + payout`. Look each one up with `POST /v1/round`: its `merge.cost` is the amount your wallet was debited, and the four parts of `merge.win_x100` add up to `script.win`.

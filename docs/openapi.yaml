@@ -2930,9 +2930,9 @@ paths:
                     mode: rich
                     bet: 100
                     cost: 10000
-                    payout: 1860
-                    balance: 991860
-                    script: {"mode": "rich", "base": null, "mine": {"hacks": 8, "startBags": 0, "hack": [{"landed": [], "melts": [], "bags": 0, "gold": 0}, {"landed": [{"cell": 27, "size": 2, "value": 130}], "melts": [], "bags": 0, "gold": 130}, {"landed": [], "melts": [], "bags": 0, "gold": 130}, {"landed": [{"cell": 20, "size": 2, "value": 60}], "melts": [], "bags": 0, "gold": 190}, {"landed": [{"cell": 21, "size": 2, "value": 60}], "melts": [{"size": 2, "groups": [{"cells": [20, 21], "into": {"cell": 21, "size": 3, "value": 240}}]}], "bags": 1, "gold": 370}, {"landed": [], "melts": [], "bags": 1, "gold": 370}, {"landed": [{"cell": 28, "size": 2, "value": 60}], "melts": [{"size": 2, "groups": [{"cells": [27, 28], "into": {"cell": 28, "size": 3, "value": 380}}]}], "bags": 2, "gold": 620}, {"landed": [], "melts": [], "bags": 2, "gold": 620}], "gold": 620, "bags": 2, "multiplier": 3, "win": 1860}, "win": 1860, "lineWin": 0, "donkeyWin": 0, "mineWin": 1860, "lodeWin": 0, "triggered": true, "motherLode": false, "capped": false}
+                    payout: 2370
+                    balance: 992370
+                    script: {"mode": "rich", "base": null, "mine": {"hacks": 8, "startBags": 0, "hack": [{"landed": [], "melts": [], "bags": 0, "gold": 0}, {"landed": [{"cell": 6, "size": 2, "value": 60}], "melts": [], "bags": 0, "gold": 60}, {"landed": [], "melts": [], "bags": 0, "gold": 60}, {"landed": [{"cell": 7, "size": 2, "value": 130}], "melts": [{"size": 2, "groups": [{"cells": [6, 7], "into": {"cell": 7, "size": 3, "value": 380}}]}], "bags": 1, "gold": 380}, {"landed": [], "melts": [], "bags": 1, "gold": 380}, {"landed": [], "melts": [], "bags": 1, "gold": 380}, {"landed": [{"cell": 15, "size": 2, "value": 130}], "melts": [], "bags": 1, "gold": 510}, {"landed": [{"cell": 19, "size": 1, "value": 30}, {"cell": 20, "size": 2, "value": 60}], "melts": [{"size": 2, "groups": [{"cells": [15, 20], "into": {"cell": 15, "size": 3, "value": 380}}]}], "bags": 2, "gold": 790}], "gold": 790, "bags": 2, "multiplier": 3, "win": 2370}, "win": 2370, "lineWin": 0, "donkeyWin": 0, "mineWin": 2370, "lodeWin": 0, "triggered": true, "motherLode": false, "capped": false, "trigger": [1, 5, 0, 5, 2, 6, 11, 1, 0, 8, 4, 8, 3, 1, 6, 11, 4, 3, 3, 6, 8, 3, 6, 0, 2, 8, 4, 1, 5, 11]}
                 merge_lode:
                   summary: A loaded round in which a melt forms the Mother Lode, a size-5 nugget, which wins the rest of `cap` and ends the round
                   value:
@@ -2942,7 +2942,7 @@ paths:
                     cost: 40000
                     payout: 2500000
                     balance: 3460000
-                    script: {"mode": "loaded", "base": null, "mine": {"hacks": 12, "startBags": 2, "hack": [{"landed": [{"cell": 0, "size": 1, "value": 80}, {"cell": 6, "size": 1, "value": 20}, {"cell": 13, "size": 2, "value": 150}], "melts": [], "bags": 2, "gold": 250}, {"landed": [{"cell": 23, "size": 2, "value": 150}], "melts": [], "bags": 2, "gold": 400}, {"landed": [{"cell": 2, "size": 1, "value": 20}, {"cell": 17, "size": 1, "value": 80}, {"cell": 24, "size": 1, "value": 20}], "melts": [], "bags": 2, "gold": 520}, {"landed": [{"cell": 19, "size": 3, "value": 380}], "melts": [], "bags": 2, "gold": 900}, {"landed": [], "melts": [], "bags": 2, "gold": 900}, {"landed": [{"cell": 3, "size": 1, "value": 40}], "melts": [{"size": 1, "groups": [{"cells": [2, 3], "into": {"cell": 3, "size": 2, "value": 120}}]}], "bags": 2, "gold": 1000}, {"landed": [{"cell": 10, "size": 1, "value": 40}], "melts": [], "bags": 2, "gold": 1040}, {"landed": [{"cell": 27, "size": 1, "value": 40}], "melts": [], "bags": 2, "gold": 1080}, {"landed": [{"cell": 8, "size": 2, "value": 80}, {"cell": 14, "size": 2, "value": 80}, {"cell": 18, "size": 1, "value": 20}, {"cell": 22, "size": 1, "value": 40}], "melts": [{"size": 1, "groups": [{"cells": [17, 18, 22, 27], "into": {"cell": 18, "size": 3, "value": 360}}]}, {"size": 2, "groups": [{"cells": [3, 8, 13, 14], "into": {"cell": 14, "size": 4, "value": 860}}]}, {"size": 3, "groups": [{"cells": [18, 19], "into": {"cell": 19, "size": 4, "value": 1480}}]}, {"size": 4, "groups": [{"cells": [14, 19], "into": {"cell": 14, "size": 5, "value": 4680}}]}], "bags": 5, "gold": 4990}], "gold": 4990, "bags": 5, "multiplier": 25, "win": 2500000}, "win": 2500000, "lineWin": 0, "donkeyWin": 0, "mineWin": 0, "lodeWin": 2500000, "triggered": true, "motherLode": true, "capped": true}
+                    script: {"mode": "loaded", "base": null, "mine": {"hacks": 12, "startBags": 2, "hack": [{"landed": [{"cell": 6, "size": 1, "value": 40}, {"cell": 8, "size": 1, "value": 40}], "melts": [], "bags": 2, "gold": 80}, {"landed": [{"cell": 5, "size": 1, "value": 20}, {"cell": 13, "size": 1, "value": 40}], "melts": [{"size": 1, "groups": [{"cells": [5, 6], "into": {"cell": 6, "size": 2, "value": 120}}, {"cells": [8, 13], "into": {"cell": 8, "size": 2, "value": 160}}]}], "bags": 2, "gold": 280}, {"landed": [{"cell": 29, "size": 1, "value": 20}], "melts": [], "bags": 2, "gold": 300}, {"landed": [{"cell": 9, "size": 1, "value": 20}, {"cell": 19, "size": 1, "value": 20}], "melts": [], "bags": 2, "gold": 340}, {"landed": [{"cell": 10, "size": 2, "value": 80}, {"cell": 27, "size": 1, "value": 20}], "melts": [], "bags": 2, "gold": 440}, {"landed": [{"cell": 18, "size": 3, "value": 380}], "melts": [], "bags": 2, "gold": 820}, {"landed": [{"cell": 22, "size": 3, "value": 380}], "melts": [], "bags": 2, "gold": 1200}, {"landed": [{"cell": 17, "size": 1, "value": 80}], "melts": [], "bags": 2, "gold": 1280}, {"landed": [{"cell": 23, "size": 3, "value": 380}, {"cell": 24, "size": 2, "value": 80}, {"cell": 28, "size": 1, "value": 20}], "melts": [{"size": 1, "groups": [{"cells": [27, 28, 29], "into": {"cell": 29, "size": 2, "value": 120}}]}, {"size": 2, "groups": [{"cells": [24, 29], "into": {"cell": 24, "size": 3, "value": 400}}]}, {"size": 3, "groups": [{"cells": [18, 22, 23, 24], "into": {"cell": 24, "size": 5, "value": 3080}}]}], "bags": 4, "gold": 3560}], "gold": 3560, "bags": 4, "multiplier": 10, "win": 2500000}, "win": 2500000, "lineWin": 0, "donkeyWin": 0, "mineWin": 0, "lodeWin": 2500000, "triggered": true, "motherLode": true, "capped": true, "trigger": [11, 6, 3, 7, 1, 3, 5, 5, 6, 3, 8, 1, 2, 2, 6, 2, 11, 3, 5, 1, 8, 2, 6, 11, 11, 10, 8, 10, 11, 2]}
                 auction:
                   summary: A base spin that wins over ways, with one lot card, too few to start the Auction
                   value:
@@ -6524,7 +6524,8 @@ components:
         amount. Cells are `reel * 5 + row` on the 6 by 5 board, reel 0 first and row 0 at the top; the Mine's wall has
         the same cells. A `base` or `ante` round has a base spin, and the Mine when three or more carts opened it and
         the base spin left the round under `cap` (a Mother Lode on the base board ends the round first); a bought round
-        (`bonus`, `rich`, `loaded`) is the Mine alone. The four parts add up to `win`.
+        (`bonus`, `rich`, `loaded`) is the Mine alone, and carries the `trigger` board natural play opens its Mine from.
+        The four parts add up to `win`.
       required: [mode, base, mine, win, lineWin, donkeyWin, mineWin, lodeWin, triggered, motherLode, capped]
       properties:
         mode: { $ref: '#/components/schemas/RoundMode' }
@@ -6546,6 +6547,17 @@ components:
         triggered: { type: boolean, description: 'The Mine played: three or more carts opened it with the round still under `cap`, or a bought round.' }
         motherLode: { type: boolean, description: 'A Mother Lode formed, on the base board or in the Mine; it ends the round.' }
         capped: { type: boolean, description: 'The round reached `cap`.' }
+        trigger:
+          type: array
+          description: |
+            A bought round's trigger board, the board its Mine opens from: the symbol on every cell, in cell order, as a
+            base spin's board lands when its carts open the Mine. It holds exactly the carts (11) whose `cartHacks` are the
+            Mine's `hacks` (the fewest if several are, 3 if none is), no nugget (9), the donkey (10) on reel 5 at most, and
+            no line win. It pays nothing; the round's win is its Mine's. Present in every `bonus`, `rich` and `loaded`
+            round, absent in `base` and `ante` rounds and in bought rounds played before it was added.
+          minItems: 30
+          maxItems: 30
+          items: { type: integer, minimum: 0, maximum: 11 }
     MergeBaseSpin:
       type: object
       description: The base spin as it landed and played.
