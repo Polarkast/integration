@@ -92,7 +92,9 @@ info:
       it and its own crash point; its highest signed offer, rounded down to 0.1x, is added and becomes the next
       bubble's start (a bubble that signs nothing adds nothing, and the next starts at the same bid). A crash point
       at `cap`, in the trade or in a bubble, wins exactly `cap` and ends the round. A round never pays more than
-      `cap`.
+      `cap`. A `bonus` or `grand` round's script also carries `trigger`, the trade natural play shows when its bid
+      reaches the golden seal and starts the Mania: the round's own seal on a trade whose crash point is at or above it
+      and under `cap`, with no offer at or under the crash point. It pays nothing and is drawn after the round.
 
     - Folds (`foldline`): the same play amount and `base` round, with five more modes instead of `buy`. `charged` is
       a base round with at least one mirror, costing `bet * costs.charged / 100`; `bonus`, `deep`, `grand` and `singularity`
@@ -9160,7 +9162,8 @@ components:
       type: object
       description: |
         One round, decided in full by the server; the client replays it as it is. Bids and amounts are in hundredths of
-        the play amount: 250 is 2.50x. Every win is a multiple of 10.
+        the play amount: 250 is 2.50x. Every win is a multiple of 10. A bought round has no trade (`trade` is `null`)
+        and carries the `trigger` it opens on.
       required: [mode, trade, seal, mania, win, tradeWin, maniaWin, triggered, capped]
       properties:
         mode: { $ref: '#/components/schemas/RoundMode' }
@@ -9178,6 +9181,14 @@ components:
         maniaWin: { type: integer, minimum: 0, description: "The Mania's `win`, held so the round stays within `cap`." }
         triggered: { type: boolean, description: 'The Mania played: the bid reached the golden seal, or a bought round.' }
         capped: { type: boolean, description: 'The round reached `cap`.' }
+        trigger:
+          $ref: '#/components/schemas/OffersTrade'
+          description: |
+            A bought round's trigger: the trade natural play shows when its bid reaches the golden seal and starts the
+            Mania. The board carries the round's `seal`; `crash` is at or above it and under `cap`, every offer is above
+            `crash` (so none is signed) and `win` is 0: it pays nothing, and the round's win is its Mania's. Present in
+            every `bonus` and `grand` round, absent in `base`, `rare` and `ante` rounds and in bought rounds played
+            before it was added.
     OffersOffer:
       type: object
       description: An offer on the board and whether the bid reached it.
