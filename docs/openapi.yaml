@@ -104,7 +104,10 @@ info:
       wallet bet's `amount` is the round's cost, the stake limits apply to it, the win is a whole number of hundredths
       of the play amount (`script.win`, a multiple of 10) never above `cap`, and the wallet win's `amount` is
       `floor(bet * script.win / 100)`. `buy` and `ante` in a folds game are `INVALID_REQUEST`, as are `charged`
-      and `singularity` in any other game and `deep` in a game that is not a folds or ice game.
+      and `singularity` in any other game and `deep` in a game that is not a folds or ice game. A `bonus`, `deep`,
+      `grand` or `singularity` round's script also carries `trigger`, the spin that starts the Kaleidoscope in natural
+      play, as it lands: three mirrors, one on each of reels 2, 4 and 6, on a board with no glass 8 times or more. It
+      pays nothing and is drawn after the round.
 
       Folds: nothing carries from round to round. The board is 6 by 6, and 8 or more of one glass anywhere on it win
       by their count (8 to 9, 10 to 11, 12 to 15, 16 to 23, 24 to 35); a spin is paid once, with no tumbles. A spin
@@ -5969,8 +5972,8 @@ components:
       description: |
         One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
         amount. Cells are `column * 6 + row` on the 6 by 6 board, row 0 at the top. A bought round has no base spin
-        (`base` is `null`). The Kaleidoscope plays when the base spin holds three mirrors and One Glass did not end
-        the round, or at once in a bought round; `free` is empty otherwise.
+        (`base` is `null`) and carries the `trigger` it opens on. The Kaleidoscope plays when the base spin holds three
+        mirrors and One Glass did not end the round, or at once in a bought round; `free` is empty otherwise.
       required: [mode, base, startMirrors, free, win, baseWin, freeWin, triggered, capped, oneGlass]
       properties:
         mode: { $ref: '#/components/schemas/RoundMode' }
@@ -5987,6 +5990,34 @@ components:
         triggered: { type: boolean, description: "The Kaleidoscope played: three mirrors on the base spin, or a bought round." }
         capped: { type: boolean, description: "The round reached `cap`." }
         oneGlass: { type: boolean, description: "A spin showed 36 of one glass; the round paid `cap` and ended there." }
+        trigger: { $ref: '#/components/schemas/FoldsTrigger' }
+    FoldsTrigger:
+      type: object
+      description: |
+        A bought round's trigger: the spin natural play shows when it starts the Kaleidoscope, as it lands, before its
+        mirrors fold it. Three mirrors, one on each of reels 2, 4 and 6, on 36 drawn glasses of which none shows 8 times
+        or more, so nothing on it wins and it pays nothing; the round's win is its Kaleidoscope's. Every bought mode
+        shows this trigger, the only one natural play has. Present in every `bonus`, `deep`, `grand` and `singularity`
+        round, absent in `base` and `charged` rounds and in bought rounds played before it was added.
+      required: [drawn, landed]
+      properties:
+        drawn:
+          type: array
+          description: The glass ids as the board was drawn, in cell order; no glass 8 times or more.
+          minItems: 36
+          maxItems: 36
+          items: { type: integer, minimum: 0, maximum: 8 }
+        landed:
+          type: array
+          description: The three mirrors, in column order. The cell under a mirror keeps its drawn glass.
+          minItems: 3
+          maxItems: 3
+          items:
+            type: object
+            required: [column, row]
+            properties:
+              column: { type: integer, enum: [1, 3, 5], description: 'The second, fourth or sixth reel.' }
+              row: { type: integer, minimum: 0, maximum: 5 }
     FoldsSpin:
       type: object
       description: |
