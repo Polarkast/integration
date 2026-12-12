@@ -37,6 +37,7 @@
 - [woolgather.md](woolgather.md): the game Woolgather: what your wallet sees, play amounts, the five modes, the dogs and the gates, the Muster, the growing pasture and the Full Fold, fun mode.
 - [transonic.md](transonic.md): the game Transonic: what your wallet sees, play amounts, the four modes, the falling needle and Mach 1, burners, the Run and its tank, the sonic boom, fun mode.
 - [upforce.md](upforce.md): the game Upforce: what your wallet sees, play amounts, the five modes, clusters lifted into the magnet, the Charged Run, the growing field and OVERLOAD, fun mode.
+- [brimful.md](brimful.md): the game Brimful: what your wallet sees, play amounts, the five modes, bottles and the champagne tower, the multiplier its levels set, Midnight Pour and the full tower, fun mode.
 - [fairground-gold.md](fairground-gold.md): the game Fairground Gold: what your wallet sees, fixed ticket prices per currency, the three tickets, the bonus games and the ticket ladder, fun mode.
 - [openapi.yaml](openapi.yaml): the spec. Consult it for every field, range and status.
 - [skills/integrate/SKILL.md](skills/integrate/SKILL.md): the same procedure as a skill.
