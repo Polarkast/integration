@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createApp, seedStore } from "../src/wallet.ts";
+import { createApp, seedStore, secretFrom } from "../src/wallet.ts";
 import { launch } from "../src/launch.ts";
 
 const SECRET = "test-secret";
@@ -269,4 +269,13 @@ test("bet with another player's valid session token is INVALID_SESSION", async (
     store.players.delete("p3");
     store.sessions.delete("sess_p3");
   }
+});
+
+// The entry point's environment contract: one secret under one name, and no silent divergence between the two.
+test("the shared secret: the old name reads with a warning, both set and different is refused, neither fails", () => {
+  assert.equal(secretFrom({ POLARKAST_SHARED_SECRET: "one" }), "one");
+  assert.equal(secretFrom({ POLARKAST_SHARED_SECRET: "one", SHARED_SECRET: "one" }), "one", "both set and equal is one secret");
+  assert.equal(secretFrom({ SHARED_SECRET: "old" }), "old", "the old name still reads while deploys move");
+  assert.throws(() => secretFrom({}), /POLARKAST_SHARED_SECRET/, "neither set fails the start");
+  assert.throws(() => secretFrom({ POLARKAST_SHARED_SECRET: "one", SHARED_SECRET: "two" }), /differ/, "both set and different is refused");
 });

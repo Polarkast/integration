@@ -32,6 +32,20 @@ export function seedStore(env: Record<string, string | undefined> = process.env)
   };
 }
 
+// The operator's shared secret, from the environment: POLARKAST_SHARED_SECRET, or SHARED_SECRET, its old name,
+// while deploys move over. Both set and different is one deployment with two minds — the wallet would verify one
+// secret while the game server signs with the other — so that is refused at the start; legacy alone warns; neither
+// fails.
+export function secretFrom(env: Record<string, string | undefined> = process.env): string {
+  const now = env.POLARKAST_SHARED_SECRET, old = env.SHARED_SECRET;
+  if (now && old && now !== old)
+    throw new Error("POLARKAST_SHARED_SECRET and SHARED_SECRET are both set and differ; set POLARKAST_SHARED_SECRET and unset SHARED_SECRET.");
+  const secret = now ?? old;
+  if (!secret) throw new Error("Set POLARKAST_SHARED_SECRET (the per-operator shared secret).");
+  if (old && !now) console.warn("SHARED_SECRET is the old name for POLARKAST_SHARED_SECRET; rename it before the next deploy.");
+  return secret;
+}
+
 const err = (status: number, code: string, message: string): Resp => ({ status, body: { error: { code, message } } });
 const ok = (p: { balance: number; currency: string; precision: number }, extra = {}): Resp =>
   ({ status: 200, body: { ...extra, balance: p.balance, currency: p.currency, precision: p.precision } });

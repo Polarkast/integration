@@ -4,7 +4,7 @@ A minimal seamless-wallet integration for `docs/openapi.yaml`. Copy `src/wallet.
 
 ```sh
 npm ci
-POLARKAST_SHARED_SECRET=changeme npm start     # listens on :8081
+POLARKAST_SHARED_SECRET=<secret> npm start     # listens on :8081
 npm test                             # tsc --noEmit, then node --test
 ```
 
@@ -12,7 +12,7 @@ npm test                             # tsc --noEmit, then node --test
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `POLARKAST_SHARED_SECRET` | required | HMAC key shared with Polarkast (the old name `SHARED_SECRET` is still read) |
+| `POLARKAST_SHARED_SECRET` | required | HMAC key shared with Polarkast. `SHARED_SECRET`, the old name, is still read while deploys move (warned); both set and different refuses the start |
 | `PORT` | `8081` | listen port |
 | `PLAYER_ID` | `player-42` | seeded test player |
 | `SESSION_TOKEN` | `sess_test` | the player's session token |
