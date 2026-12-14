@@ -15,8 +15,10 @@ export type Store = {
 type Resp = { status: number; body: any };
 type Body = Record<string, any>;
 
+// Empty unless PLAYER_ID and SESSION_TOKEN are both set: no built-in player or token to inherit by copying this.
 export function seedStore(env: Record<string, string | undefined> = process.env): Store {
-  const player_id = env.PLAYER_ID ?? "player-42";
+  const player_id = env.PLAYER_ID, token = env.SESSION_TOKEN;
+  if (!player_id || !token) return { players: new Map(), sessions: new Map(), txs: new Map(), bets: new Map(), rolledBack: new Set() };
   return {
     players: new Map([[player_id, {
       balance: Number(env.PLAYER_BALANCE ?? 100000),
@@ -24,7 +26,7 @@ export function seedStore(env: Record<string, string | undefined> = process.env)
       precision: Number(env.PLAYER_PRECISION ?? 2),
     }]]),
     sessions: new Map([
-      [env.SESSION_TOKEN ?? "sess_test", { player_id, expired: false }],
+      [token, { player_id, expired: false }],
       // Optional: an already-expired session for the same player (used by the conformance suite).
       ...(env.EXPIRED_SESSION_TOKEN ? [[env.EXPIRED_SESSION_TOKEN, { player_id, expired: true }] as const] : []),
     ]),
@@ -32,17 +34,10 @@ export function seedStore(env: Record<string, string | undefined> = process.env)
   };
 }
 
-// The operator's shared secret, from the environment: POLARKAST_SHARED_SECRET, or SHARED_SECRET, its old name,
-// while deploys move over. Both set and different is one deployment with two minds — the wallet would verify one
-// secret while the game server signs with the other — so that is refused at the start; legacy alone warns; neither
-// fails.
+// The operator's shared secret, from POLARKAST_SHARED_SECRET; unset fails the start.
 export function secretFrom(env: Record<string, string | undefined> = process.env): string {
-  const now = env.POLARKAST_SHARED_SECRET, old = env.SHARED_SECRET;
-  if (now && old && now !== old)
-    throw new Error("POLARKAST_SHARED_SECRET and SHARED_SECRET are both set and differ; set POLARKAST_SHARED_SECRET and unset SHARED_SECRET.");
-  const secret = now ?? old;
+  const secret = env.POLARKAST_SHARED_SECRET;
   if (!secret) throw new Error("Set POLARKAST_SHARED_SECRET (the per-operator shared secret).");
-  if (old && !now) console.warn("SHARED_SECRET is the old name for POLARKAST_SHARED_SECRET; rename it before the next deploy.");
   return secret;
 }
 

@@ -7,7 +7,7 @@ import { createApp, seedStore, secretFrom } from "../src/wallet.ts";
 import { launch } from "../src/launch.ts";
 
 const SECRET = "test-secret";
-const store = seedStore({ PLAYER_BALANCE: "1000" });
+const store = seedStore({ PLAYER_ID: "player-42", SESSION_TOKEN: "sess_test", PLAYER_BALANCE: "1000" });
 let server: Server;
 let url: string;
 
@@ -271,11 +271,17 @@ test("bet with another player's valid session token is INVALID_SESSION", async (
   }
 });
 
-// The entry point's environment contract: one secret under one name, and no silent divergence between the two.
-test("the shared secret: the old name reads with a warning, both set and different is refused, neither fails", () => {
+// The entry point's environment contract: one secret, one name.
+test("the shared secret: only POLARKAST_SHARED_SECRET, unset fails the start", () => {
   assert.equal(secretFrom({ POLARKAST_SHARED_SECRET: "one" }), "one");
-  assert.equal(secretFrom({ POLARKAST_SHARED_SECRET: "one", SHARED_SECRET: "one" }), "one", "both set and equal is one secret");
-  assert.equal(secretFrom({ SHARED_SECRET: "old" }), "old", "the old name still reads while deploys move");
+  assert.throws(() => secretFrom({ SHARED_SECRET: "old" }), /POLARKAST_SHARED_SECRET/, "the old name is not read");
   assert.throws(() => secretFrom({}), /POLARKAST_SHARED_SECRET/, "neither set fails the start");
-  assert.throws(() => secretFrom({ POLARKAST_SHARED_SECRET: "one", SHARED_SECRET: "two" }), /differ/, "both set and different is refused");
+});
+
+test("no seed without PLAYER_ID and SESSION_TOKEN: the store starts empty", () => {
+  for (const env of [{}, { PLAYER_ID: "p" }, { SESSION_TOKEN: "t" }]) {
+    const s = seedStore(env);
+    assert.equal(s.players.size + s.sessions.size, 0);
+  }
+  assert.equal(seedStore({ PLAYER_ID: "p", SESSION_TOKEN: "t" }).sessions.get("t")?.player_id, "p");
 });

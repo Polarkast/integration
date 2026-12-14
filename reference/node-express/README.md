@@ -4,7 +4,7 @@ A minimal seamless-wallet integration for `docs/openapi.yaml`. Copy `src/wallet.
 
 ```sh
 npm ci
-POLARKAST_SHARED_SECRET=<secret> npm start     # listens on :8081
+POLARKAST_SHARED_SECRET=<secret> npm start     # listens on 127.0.0.1:8081, empty (no player)
 npm test                             # tsc --noEmit, then node --test
 ```
 
@@ -12,10 +12,11 @@ npm test                             # tsc --noEmit, then node --test
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `POLARKAST_SHARED_SECRET` | required | HMAC key shared with Polarkast. `SHARED_SECRET`, the old name, is still read while deploys move (warned); both set and different refuses the start |
+| `POLARKAST_SHARED_SECRET` | required | HMAC key shared with Polarkast |
 | `PORT` | `8081` | listen port |
-| `PLAYER_ID` | `player-42` | seeded test player |
-| `SESSION_TOKEN` | `sess_test` | the player's session token |
+| `HOST` | `127.0.0.1` | listen address; set `0.0.0.0` only to be reached from another host or container |
+| `PLAYER_ID` | unset | seeded test player; the wallet starts empty unless this and `SESSION_TOKEN` are both set |
+| `SESSION_TOKEN` | unset | the player's session token |
 | `EXPIRED_SESSION_TOKEN` | unset | if set, seeds an already-expired session for the test player |
 | `PLAYER_BALANCE` | `100000` | minor units |
 | `PLAYER_CURRENCY` / `PLAYER_PRECISION` | `EUR` / `2` | fixed for the session |
