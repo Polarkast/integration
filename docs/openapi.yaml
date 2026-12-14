@@ -20,7 +20,7 @@ info:
       is written down and so a round can be played without the client, for example in the sandbox.
 
     ## Games
-    Every `game_id` belongs to one of twenty-two families.
+    Every `game_id` belongs to one of twenty-three families.
     - Weighted (`stub`, the sandbox's test game): a bet, then one outcome from the game's table.
     - Hold-and-win (`four-star-dragons`) and pay-anywhere (`nova-forge`): the player picks a play amount (`bet`) from
       the session's `bets` and a round `mode`. A `base` round costs the play amount. A `buy` round starts the game's
@@ -51,7 +51,7 @@ info:
       the stake limits apply to it, the win is a whole number of hundredths of the play amount (`script.win`) never
       above `cap`, and the wallet win's `amount` is `floor(bet * script.win / 100)`. `buy` in a canals game is
       `INVALID_REQUEST`, as are `torrent`, `canal` and `flood` in any other game and `bonus` in a game that is not a canals,
-      offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift or tower game.
+      offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower or rally game.
 
       Canals: nothing carries from round to round. The board is 7 by 7. Five or more of one paying symbol touching
       side to side are a cluster; it pays by its size, clears, and the symbols above fall and new ones drop in, until
@@ -736,6 +736,58 @@ info:
       A round never wins more than `cap`: the step that brings the round's total there (the normal spin's and Midnight
       Pour's together) ends the round at once, at the cap.
 
+    - Rally (`long-rally`): the same play amount and `base` round, with five more modes instead of `buy`. `ante` is a
+      normal spin with the ball more often, costing `bet * costs.ante / 100`; `bonus`, `smash`, `championship` and
+      `golden` play the Final at once, each from its own start (`starts.<mode>`: its points, the ladder step its serves
+      start from and the returns already on the scoreboard at every serve), and cost `bet * costs.bonus / 100` and so on
+      (with Long Rally's costs 300, 10000, 10000, 30000 and 50000: 3x, 100x, 100x, 300x and 500x). Every mode but `base`
+      is offered only at play amounts where that cost is a whole number of minor units (`bet * costs.<mode>` a multiple
+      of 100; with Long Rally's costs, every play amount), so that the debit is never rounded; a round in another mode at
+      any other play amount is `INVALID_REQUEST`. The payout is rounded down to a whole minor unit: `script.win` is a
+      multiple of 10, so the payout is exact at play amounts that are multiples of 10 and can be up to one minor unit
+      lower at others. `costs` is in the game's display model (`/game/open`), in hundredths of the play amount, and the
+      same rules apply as for the games above: the wallet bet's `amount` is the round's cost, the stake limits apply to
+      it, the win is a whole number of hundredths of the play amount (`script.win`) never above `cap`, and the wallet
+      win's `amount` is `floor(bet * script.win / 100)`. `buy` in a rally game is `INVALID_REQUEST`, as are `smash`,
+      `championship` and `golden` in any other game. A play amount whose largest possible win, `floor(bet * cap / 100)`,
+      is above the largest amount a wallet call carries (2^53 - 1 minor units) is `INVALID_REQUEST` in every mode, before
+      anything is debited, and as a reward's `bet`. A free round is a `base` round.
+
+      Rally: nothing carries from round to round: no ball, step, return or point is ever kept for the player. Two boards
+      of 5 reels by 3 rows face each other across a net, board 0 the near side and board 1 the far side; a cell is
+      `reel * 3 + row`, row 0 at the top. Symbols 0 to 4 are the lows, 5 to 9 the highs, 10 the ball (wild) and 11 the
+      floodlight (scatter). The ball carries a value: with `k` steps climbed, `ladder[k]`, held at the last step.
+      1. Ways, on one board: for each of the paying symbols 0 to 9, its run is the reels from the first, in a row, each
+         holding that symbol or the ball on one of its cells; a run of `n` reels (3, 4 or 5) wins `pays[symbol][n - 3]`
+         per way, and its ways are the product of the run's reels' counts of those cells. With the board's ball inside
+         the run, the ways through its cell (the product of the other reels' counts) win the ball's value times, so the
+         symbol wins `pays[symbol][n - 3] * (ways - through + through * value)`. A win passes through the ball when
+         `through` is above 0. A floodlight is no symbol's and breaks a run.
+      2. A normal spin (`base`, `ante`): both boards drawn, then on each board a ball may land, at most one, on reels 1
+         to 3 (the mode's chance, kept on the server), and both boards win their ways with the ball at value 1. Each
+         board whose ball a win passes through, the near one first, starts a rally from that board at step 0 with no
+         returns. `trigger.floodlights[0]` floodlights or more on the two boards start the Final after the rallies, with
+         `trigger.points[i]` points for the largest `trigger.floodlights[i]` the count reaches.
+      3. A rally from a board at step `k`: the ball goes over the net and lands on a drawn cell of the other board, at
+         value `ladder[k]` (held at the last step), and that board's other 14 cells are drawn again. Its ways are won. A
+         win through the ball is a return: at `golden` returns in the rally it is the Golden Rally (5); otherwise the ball
+         goes back over the net one step up, from this board to the one it came from, the same way. A shot with no win
+         through the ball ends the rally (its other wins still pay), and the board the ball left keeps what it showed.
+      4. The Final, from its start's points, step and returns: each point, the far board (1) is drawn whole (in the
+         Final, floodlights land only there, and no ball does) and its ways are won, `retrigger.floodlights` floodlights or
+         more on it adding `retrigger.points` points; then the ball is served from the far board onto the near one: a
+         rally from board 1 at the Final's step, with the start's returns already on the scoreboard. The step the rally
+         ended on is the next point's: the ball's value never goes down in the Final. Points are played until none are
+         left, or `maxPoints` (the game's limit, kept on the server). `bonus`, `smash`,
+         `championship` and `golden` are the Final from a trigger: a normal spin's two boards with exactly
+         `starts.<mode>.floodlights` floodlights, no ball and no win, so it pays nothing. It is the round's `spin`, and
+         the Final starts from `starts.<mode>`. Each start draws its far boards by its own weights, kept on the server.
+      5. The Golden Rally: the `golden`-th return in one rally makes the round's win `top` and ends the round at once;
+         `top` is always `cap`.
+      A round never wins more than `cap`: the win that brings the round's total there (the normal spin's and the
+      Final's together; the normal spin's two boards count as one, then each shot and each point's far board) ends the
+      round at once, at the cap, even on a shot that is also the `golden`-th return.
+
     - Quincunx (`galton-99`, family galton): a ball-drop original on a Galton board. A round is one step: the player picks a `bet`, a number of `rows`
       (8 to 16) and a `risk` (`low`, `medium` or `high`), and a ball drops down the board. Its path is drawn with the
       round: at each row it goes left or right, and the slot it lands in (the number of right steps, 0 to `rows`)
@@ -796,8 +848,8 @@ info:
     precision, the games, the number of rounds, the bet of each round and an expiry. The operator chooses the
     `reward_id`; it is unique per operator, and creating the same reward again is safe (see Idempotency).
     - The bet must be a valid stake for every game of the reward, in `GET /v1/games` terms: within the currency's
-      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift or tower game, one of its `bets` (for a scratch game, a price on its list); in a
-      climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift or tower game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
+      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower or rally game, one of its `bets` (for a scratch game, a price on its list); in a
+      climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower or rally game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
       when the reward is created; a later change to them does not affect a reward that exists.
     - The player plays the rounds in any of the reward's games, in a session of that player, currency and precision,
       until `expires_at`. `/game/open` lists the session's usable rewards and the game client plays one free round by
@@ -892,6 +944,10 @@ info:
       30,000 of each bought mode, script included: a base or ante round 0.45 to 0.65 KiB (99% under 1.0 and 1.4 KiB), a
       `bonus` round about 6.8 KiB (99% under 9.1 KiB), a `magnum` or `grand` round about 11.7 KiB (99% under 14.2 KiB);
       the largest seen about 16 KiB.
+    - A rally `/game/round` response has no fixed bound short of the game's own (at most `golden` shots a rally, and
+      the Final's points and the points retriggers add), so a client accepts any size. A board is about 0.1 KiB. Over
+      200,000 base and ante rounds and 30,000 of each bought mode, script included: a base or ante round 0.6 to 0.8 KiB
+      (99% under 1.7 and 6.1 KiB), a bought round 4.3 to 6.1 KiB (99% under 8.6 KiB); the largest seen about 12 KiB.
     - A frames `/game/round` response is bounded: at most 1 base trigger spin, 2 base carry spins and 12 League Game spins
       (10 frames plus 2 Frame-10 fill rolls), each with a 20-cell board and at most 20 line wins, so under 16 KiB even on the
       largest possible round; a typical base round is under 0.5 KiB and a League Game round about 4 to 7 KiB.
@@ -1251,6 +1307,10 @@ paths:
         spin and Midnight Pour. Its page shows the same, the round's key moments (each bottle poured, each level filled,
         Midnight Pour starting from bottles or at once, spins added, the full tower, the cap reached) and how to replay it,
         as for a folds round. Fun rounds are not recorded and are never found.
+        A rally round has `rally` instead: its mode, play amount, the amount debited and the win split between the normal
+        spin and the Final. Its page shows the same, the round's key moments (each rally with its returns and the value it
+        reached, the Final starting from floodlights or at once, points added, the Golden Rally, the cap reached) and how
+        to replay it, as for a folds round. Fun rounds are not recorded and are never found.
         A free round (see Free rounds) has `reward_id`, no bet transaction, only its win, and a `cost` of 0.
       parameters:
         - name: X-Operator-Id
@@ -1595,6 +1655,20 @@ paths:
                       bet: 100
                       cost: 100
                       win_x100: {pour: 1450, spin: 0}
+                rally:
+                  value:
+                    round_id: e4b17a90-6c2d-4e83-9f15-0d8a3c7e5b27
+                    game_id: long-rally
+                    round_url: 'https://play.polarkast.example/rounds/rt_9c3f6e1a5b7d2048f6c9e3b51a7d0f24'
+                    expires_at: '2026-01-15T10:15:00.000Z'
+                    transactions:
+                      - { transaction_id: 8b4f0e26-3d9c-4a71-b2e5-6f1d9a3b7c04, kind: bet, amount: 100, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: d6e19a3c-7f2b-4a48-9c5d-2b0f8e4a1d39, kind: win, amount: 5920, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
+                    rally:
+                      mode: base
+                      bet: 100
+                      cost: 100
+                      win_x100: {final: 5900, spin: 20}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1610,7 +1684,7 @@ paths:
         Lists every game Polarkast offers that has an RTP, whether or not it is enabled for this operator, ordered by
         `game_id`. Each RTP variant of a game is its own `game_id` with its own `rtp`. The RTP comes from the game's
         math, the same source its certification uses: a weighted game's from its outcome table, a hold-and-win,
-        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift or tower game's from the verified simulation of each mode, a galton game's from its
+        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower or rally game's from the verified simulation of each mode, a galton game's from its
         multiplier tables, the same for every table. A game without an RTP is not listed.
         `enabled` says whether this operator can launch the game now. `stakes` has one entry per currency enabled for
         the operator, with the limits `/v1/launch` and `/game/round` apply; a reward's `bet` must be valid in them (see
@@ -1861,11 +1935,11 @@ paths:
         and the currency's `currency_symbol` when Polarkast has configured one.
         A galton game carries its display model (`game`, with the multiplier tables) and the operator's `stake_limits`, but
         no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
-        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift or tower game it also carries what the client needs to draw the game without its
+        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower or rally game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits.
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
-        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, needle, lift or tower round in any mode but `base` (and an offers `rare` round) only where
+        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, needle, lift, tower or rally round in any mode but `base` (and an offers `rare` round) only where
         its cost is a whole number of minor units (see Games).
         A session launched with `base_only: true` carries `base_only: true` and offers `base` rounds only: no other mode
         is possible in it (see Games).
@@ -2609,6 +2683,36 @@ paths:
                     server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
                     client_seed: polarkast
                     next_nonce: 0
+                rally:
+                  value:
+                    game_session_id: 6c2e9a41-8d3f-4b70-a5e1-2f9d7c4b8a36
+                    player_id: player-42
+                    game_id: long-rally
+                    currency: EUR
+                    precision: 2
+                    balance: 10000000
+                    currency_symbol: '€'
+                    game:
+                      id: "long-rally"
+                      version: 1
+                      kind: "rally"
+                      name: "Long Rally"
+                      symbols: [{"id": 0, "key": "seven", "name": "Seven"}, {"id": 1, "key": "eight", "name": "Eight"}, {"id": 2, "key": "nine", "name": "Nine"}, {"id": 3, "key": "ten", "name": "Ten"}, {"id": 4, "key": "eleven", "name": "Eleven"}, {"id": 5, "key": "sweatband", "name": "The Wall"}, {"id": 6, "key": "shoes", "name": "The Showman"}, {"id": 7, "key": "box", "name": "The Spinner"}, {"id": 8, "key": "paddle", "name": "The Prodigy"}, {"id": 9, "key": "trophy", "name": "The Champion"}, {"id": 10, "key": "ball", "name": "Ball"}, {"id": 11, "key": "floodlight", "name": "Floodlight"}]
+                      pays: [[10, 20, 50], [10, 20, 50], [10, 20, 50], [10, 20, 50], [10, 20, 50], [20, 50, 100], [20, 60, 120], [30, 80, 150], [40, 100, 200], [80, 200, 400]]
+                      ladder: [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 150, 250, 500]
+                      golden: 15
+                      trigger: {"floodlights": [3, 4, 5], "points": [10, 12, 15]}
+                      retrigger: {"floodlights": 3, "points": 3}
+                      starts: {"bonus": {"floodlights": 3, "points": 10, "returns": 0, "value": 0}, "championship": {"floodlights": 3, "points": 10, "returns": 0, "value": 6}, "golden": {"floodlights": 3, "points": 9, "returns": 4, "value": 9}, "smash": {"floodlights": 3, "points": 8, "returns": 0, "value": 5}, "triggered": {"returns": 0, "value": 0}}
+                      top: 5000000
+                      cap: 5000000
+                      costs: {"ante": 300, "bonus": 10000, "championship": 30000, "golden": 50000, "smash": 10000}
+                    bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
+                    bet: 100
+                    stake_limits: { min: 10, max: 1000000 }
+                    server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
+                    client_seed: polarkast
+                    next_nonce: 0
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/InvalidSession' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -2786,6 +2890,14 @@ paths:
         then Midnight Pour with each free spin's steps and the spins its levels added, then the win split (`spinWin`,
         `pourWin`), how the round ended and whether it reached the full tower or the cap. `force_outcome` is not available
         (`INVALID_REQUEST`).
+        Rally games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is `base`
+        (the default), `ante`, `bonus`, `smash`, `championship` or `golden` (the last five only at play amounts where the
+        cost is a whole number of minor units, otherwise `INVALID_REQUEST`); the wallet bet is the round's `cost` (see
+        Games), and the stake limits apply to it. Nothing is kept between rounds. The response carries the round's
+        `script`: the normal spin (a bought round's trigger) with both boards, their wins and each rally shot by shot,
+        then the Final point by point, each with its far board, its wins, the points it added and its serve, then the win
+        split (`spinWin`, `finalWin`), how the round ended and whether it reached the Golden Rally or the cap.
+        `force_outcome` is not available (`INVALID_REQUEST`).
         Galton games: `bet` is any positive amount within the stake limits, `rows` is an integer from 8 to
         16 and `risk` is `low`, `medium` or `high`; all three are required. A bet whose largest possible
         payout, `bet * 100000 / 100` rounded up, is above 2^53-1, a `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
@@ -2793,13 +2905,13 @@ paths:
         or `risk` is `TRANSACTION_MISMATCH`. The wallet bet is `bet`, the stake limits apply to it, and the round is
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
         `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
-        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift or tower game, `starfall`,
+        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower or rally game, `starfall`,
         `bright` or `totality` outside starbind games, `charged` or `singularity` outside folds games, `deep`
         outside folds, ice and lift games, `wall`, `storm`, `balcony` or `lastflight` outside climb games, `counter` or `brink`
         outside lean games, `rich` or `loaded` outside merge games, `war` or `prime` outside auction games, `sun` outside
         court games, `thin` or `claws` outside ice games, `fuses` or `half` outside rivals games, and `hotlane`, `strikeroll`,
         `prolane`, `turkey` or `frontfour` outside frames games, `silver` or `gold` outside scratch games, `loud` or
-        `heavy` outside rings games, `express`, `overtime` or `lastlap` outside lane games, `wide` or `chase` outside herd games, `ignition`, `run` or `mach` outside needle games, `megawatt` outside lift games, and `magnum` outside tower games are `INVALID_REQUEST`.
+        `heavy` outside rings games, `express`, `overtime` or `lastlap` outside lane games, `wide` or `chase` outside herd games, `ignition`, `run` or `mach` outside needle games, `megawatt` outside lift games, `magnum` outside tower games, and `smash`, `championship` or `golden` outside rally games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
         rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -2840,6 +2952,7 @@ paths:
               needle_mach: { value: { game_session_id: 9e4b7c21-3d8a-4f56-b0e2-7a1c5d9f3b68, request_id: r22, bet: 100, mode: mach } }
               lift_megawatt: { value: { game_session_id: 6f3d8b2a-1e9c-4a75-b4d0-8c2e7f5a9b16, request_id: r23, bet: 100, mode: megawatt } }
               tower_magnum: { value: { game_session_id: 3b8e1f64-7c2a-4d95-a0e3-5f9c2d7b8a16, request_id: r24, bet: 100, mode: magnum } }
+              rally_golden: { value: { game_session_id: 6c2e9a41-8d3f-4b70-a5e1-2f9d7c4b8a36, request_id: r25, bet: 100, mode: golden } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -3866,6 +3979,136 @@ paths:
                     payout: 5000000
                     balance: 14999900
                     script: {"mode": "base", "spin": {"steps": [{"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 18040}], "volume": 49, "levels": 1, "multiplier": 2, "win": 18040}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 27060}], "volume": 98, "levels": 2, "multiplier": 3, "win": 27060}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 45100}], "volume": 147, "levels": 3, "multiplier": 5, "win": 45100}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 45100}], "volume": 196, "levels": 3, "multiplier": 5, "win": 45100}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 45100}], "volume": 245, "levels": 3, "multiplier": 5, "win": 45100}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 45100}], "volume": 294, "levels": 3, "multiplier": 5, "win": 45100}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 90200}], "volume": 343, "levels": 4, "multiplier": 10, "win": 90200}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 90200}], "volume": 392, "levels": 4, "multiplier": 10, "win": 90200}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 90200}], "volume": 441, "levels": 4, "multiplier": 10, "win": 90200}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 90200}], "volume": 490, "levels": 4, "multiplier": 10, "win": 90200}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 90200}], "volume": 539, "levels": 4, "multiplier": 10, "win": 90200}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 90200}], "volume": 588, "levels": 4, "multiplier": 10, "win": 90200}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 637, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 686, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 735, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 784, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 833, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 882, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 931, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 980, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 1029, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 1078, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 1127, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 1176, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 180400}], "volume": 1225, "levels": 5, "multiplier": 20, "win": 180400}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 451000}], "volume": 1274, "levels": 6, "multiplier": 50, "win": 451000}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 451000}], "volume": 1323, "levels": 6, "multiplier": 50, "win": 451000}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 451000}], "volume": 1372, "levels": 6, "multiplier": 50, "win": 451000}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 451000}], "volume": 1421, "levels": 6, "multiplier": 50, "win": 451000}, {"board": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "poured": [], "clusters": [{"symbol": 7, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48], "pour": 49, "win": 451000}], "volume": 1470, "levels": 6, "multiplier": 50, "win": 84100}], "bottles": 0, "volume": 1470, "win": 5000000}, "pour": null, "win": 5000000, "spinWin": 5000000, "pourWin": 0, "end": "capped", "full": false, "capped": true}
+                rally:
+                  summary: "A normal spin that wins nothing: no ball and no win on either board"
+                  value:
+                    round_id: 5d1c8e72-3a4f-4b96-b0e3-8f2a6c1d9e47
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 0
+                    balance: 9999900
+                    script: {"mode": "base", "spin": {"boards": [[1, 2, 2, 3, 2, 9, 8, 8, 1, 0, 1, 3, 8, 7, 5], [9, 4, 6, 8, 2, 9, 8, 4, 0, 9, 2, 7, 7, 2, 4]], "wins": [], "rallies": [], "floodlights": 0, "win": 0}, "final": null, "win": 0, "spinWin": 0, "finalWin": 0, "end": "spin", "golden": false, "capped": false}
+                rally_wins:
+                  summary: "A normal spin with wins on both boards and no ball"
+                  value:
+                    round_id: a2f7c0e9-6d1b-4c58-9e3a-1b5d8f2c7a64
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 20
+                    balance: 9999920
+                    script: {"mode": "base", "spin": {"boards": [[4, 8, 5, 4, 3, 5, 3, 4, 3, 5, 9, 0, 0, 9, 2], [7, 6, 1, 1, 6, 4, 3, 1, 5, 2, 0, 8, 7, 7, 3]], "wins": [{"board": 0, "symbol": 4, "reels": 3, "ways": 1, "through": 0, "value": 1, "cells": [0, 3, 7], "win": 10}, {"board": 1, "symbol": 1, "reels": 3, "ways": 1, "through": 0, "value": 1, "cells": [2, 3, 7], "win": 10}], "rallies": [], "floodlights": 0, "win": 20}, "final": null, "win": 20, "spinWin": 20, "finalWin": 0, "end": "spin", "golden": false, "capped": false}
+                rally_idle:
+                  summary: "A ball lands, but no win passes through it: no rally"
+                  value:
+                    round_id: 7e4b1d93-0c5a-4f27-b8d6-3a9e2c5f1b08
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 0
+                    balance: 9999900
+                    script: {"mode": "base", "spin": {"boards": [[1, 5, 2, 7, 10, 0, 0, 8, 7, 7, 7, 1, 6, 2, 3], [0, 1, 7, 8, 5, 3, 2, 7, 2, 3, 8, 0, 8, 0, 5]], "wins": [], "rallies": [], "floodlights": 0, "win": 0}, "final": null, "win": 0, "spinWin": 0, "finalWin": 0, "end": "spin", "golden": false, "capped": false}
+                rally_short:
+                  summary: "A win through the ball hits it over the net, where no win passes through it: a rally that ends at once"
+                  value:
+                    round_id: c9d3a6f1-2e8b-4d74-a1c5-6f0b9e3d7a52
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 20
+                    balance: 9999920
+                    script: {"mode": "base", "spin": {"boards": [[7, 1, 10, 6, 7, 4, 1, 8, 6, 2, 2, 4, 8, 6, 0], [9, 3, 1, 1, 2, 0, 4, 3, 9, 1, 0, 1, 9, 5, 7]], "wins": [{"board": 0, "symbol": 6, "reels": 3, "ways": 1, "through": 1, "value": 1, "cells": [2, 3, 8], "win": 20}], "rallies": [{"from": 0, "step": 0, "returns": 0, "shots": [{"board": 1, "cell": 3, "value": 2, "symbols": [2, 7, 2, 10, 0, 8, 3, 1, 0, 6, 7, 4, 7, 4, 0], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}], "floodlights": 0, "win": 20}, "final": null, "win": 20, "spinWin": 20, "finalWin": 0, "end": "spin", "golden": false, "capped": false}
+                rally_returns:
+                  summary: "A rally with returns: each win through the ball sends it back one step up the ladder"
+                  value:
+                    round_id: 3b8f5e20-9d4c-4a61-8e7b-0c2d6a9f4e15
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 330
+                    balance: 10000230
+                    script: {"mode": "base", "spin": {"boards": [[5, 10, 3, 0, 4, 5, 3, 0, 1, 3, 9, 3, 5, 0, 4], [6, 4, 1, 3, 0, 6, 7, 8, 4, 5, 8, 6, 7, 3, 9]], "wins": [{"board": 0, "symbol": 0, "reels": 3, "ways": 1, "through": 1, "value": 1, "cells": [1, 3, 7], "win": 10}], "rallies": [{"from": 0, "step": 0, "returns": 0, "shots": [{"board": 1, "cell": 0, "value": 2, "symbols": [10, 1, 9, 1, 5, 4, 5, 7, 0, 6, 2, 5, 5, 1, 4], "wins": [{"board": 1, "symbol": 5, "reels": 5, "ways": 1, "through": 1, "value": 2, "cells": [0, 4, 6, 11, 12], "win": 200}], "returned": true, "win": 200}, {"board": 0, "cell": 4, "value": 3, "symbols": [2, 6, 2, 3, 10, 2, 7, 2, 7, 3, 3, 6, 1, 8, 5], "wins": [{"board": 0, "symbol": 2, "reels": 3, "ways": 4, "through": 2, "value": 3, "cells": [0, 2, 4, 5, 7], "win": 80}], "returned": true, "win": 80}, {"board": 1, "cell": 8, "value": 4, "symbols": [6, 8, 2, 3, 2, 5, 4, 1, 10, 0, 1, 8, 8, 4, 4], "wins": [{"board": 1, "symbol": 2, "reels": 3, "ways": 1, "through": 1, "value": 4, "cells": [2, 4, 8], "win": 40}], "returned": true, "win": 40}, {"board": 0, "cell": 3, "value": 5, "symbols": [5, 5, 1, 10, 9, 6, 4, 8, 0, 6, 0, 1, 0, 3, 4], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 320}], "floodlights": 0, "win": 330}, "final": null, "win": 330, "spinWin": 330, "finalWin": 0, "end": "spin", "golden": false, "capped": false}
+                rally_double:
+                  summary: "A ball on each board, each in a win: two rallies, the near one first"
+                  value:
+                    round_id: f0a6d2c8-5b3e-4e19-9c7a-2d8f1b6e4c93
+                    mode: ante
+                    bet: 100
+                    cost: 300
+                    payout: 30
+                    balance: 9999730
+                    script: {"mode": "ante", "spin": {"boards": [[0, 9, 4, 7, 10, 4, 5, 3, 4, 1, 11, 9, 9, 5, 8], [10, 2, 0, 2, 1, 4, 3, 1, 6, 0, 0, 7, 4, 8, 3]], "wins": [{"board": 0, "symbol": 4, "reels": 3, "ways": 2, "through": 1, "value": 1, "cells": [2, 4, 5, 8], "win": 20}, {"board": 1, "symbol": 1, "reels": 3, "ways": 1, "through": 1, "value": 1, "cells": [0, 4, 7], "win": 10}], "rallies": [{"from": 0, "step": 0, "returns": 0, "shots": [{"board": 1, "cell": 1, "value": 2, "symbols": [0, 10, 2, 1, 8, 5, 3, 7, 0, 8, 6, 1, 6, 2, 7], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 12, "value": 2, "symbols": [1, 7, 8, 2, 9, 1, 5, 7, 5, 2, 5, 3, 10, 1, 9], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}], "floodlights": 1, "win": 30}, "final": null, "win": 30, "spinWin": 30, "finalWin": 0, "end": "spin", "golden": false, "capped": false}
+                rally_final:
+                  summary: "Three floodlights start the Final: each point the far board lands and wins, then the ball is served onto the near board"
+                  value:
+                    round_id: e4b17a90-6c2d-4e83-9f15-0d8a3c7e5b27
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 5920
+                    balance: 10005820
+                    script: {"mode": "base", "spin": {"boards": [[7, 7, 3, 3, 9, 1, 8, 6, 1, 3, 0, 3, 11, 1, 2], [7, 5, 3, 5, 11, 8, 3, 0, 5, 11, 3, 2, 3, 8, 1]], "wins": [{"board": 1, "symbol": 5, "reels": 3, "ways": 1, "through": 0, "value": 1, "cells": [1, 3, 8], "win": 20}], "rallies": [], "floodlights": 3, "win": 20}, "final": {"start": "triggered", "points": 10, "added": 0, "plays": [{"far": [0, 1, 1, 0, 0, 0, 3, 3, 0, 0, 2, 6, 1, 1, 1], "wins": [{"board": 1, "symbol": 0, "reels": 4, "ways": 3, "through": 0, "value": 1, "cells": [0, 3, 4, 5, 8, 9], "win": 60}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 1, "value": 2, "symbols": [1, 10, 7, 0, 2, 7, 5, 9, 8, 3, 2, 5, 7, 8, 9], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 60}, {"far": [0, 0, 0, 5, 4, 6, 1, 4, 0, 0, 0, 0, 0, 0, 1], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 13, "value": 2, "symbols": [1, 5, 2, 0, 4, 4, 3, 3, 1, 7, 6, 7, 2, 10, 2], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}, {"far": [1, 2, 0, 0, 0, 3, 3, 0, 4, 0, 1, 1, 0, 1, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 4, "through": 0, "value": 1, "cells": [2, 3, 4, 7, 9, 12, 14], "win": 200}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 9, "value": 2, "symbols": [0, 8, 1, 7, 0, 3, 6, 2, 1, 10, 7, 1, 2, 0, 5], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 200}, {"far": [3, 0, 5, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 2, 1], "wins": [{"board": 1, "symbol": 0, "reels": 3, "ways": 6, "through": 0, "value": 1, "cells": [1, 3, 4, 6, 7, 8], "win": 60}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 8, "value": 2, "symbols": [9, 2, 4, 3, 3, 1, 8, 5, 10, 8, 0, 9, 4, 6, 6], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 60}, {"far": [0, 0, 1, 1, 6, 6, 1, 1, 1, 1, 1, 1, 1, 1, 0], "wins": [{"board": 1, "symbol": 1, "reels": 5, "ways": 18, "through": 0, "value": 1, "cells": [2, 3, 6, 7, 8, 9, 10, 11, 12, 13], "win": 900}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 13, "value": 2, "symbols": [0, 0, 5, 5, 4, 2, 0, 7, 2, 0, 2, 2, 4, 10, 7], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 900}, {"far": [0, 0, 3, 0, 11, 0, 0, 1, 4, 0, 0, 2, 0, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 24, "through": 0, "value": 1, "cells": [0, 1, 3, 5, 6, 9, 10, 12, 13, 14], "win": 1200}], "floodlights": 1, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 13, "value": 2, "symbols": [6, 1, 7, 1, 2, 4, 3, 9, 2, 5, 8, 7, 0, 10, 5], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 1200}, {"far": [0, 0, 5, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 36, "through": 0, "value": 1, "cells": [0, 1, 3, 4, 5, 6, 7, 8, 11, 12, 14], "win": 1800}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 4, "value": 2, "symbols": [7, 1, 2, 2, 10, 0, 4, 9, 6, 2, 4, 7, 4, 8, 4], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 1800}, {"far": [1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 8, "through": 0, "value": 1, "cells": [1, 4, 7, 8, 9, 10, 12, 14], "win": 400}, {"board": 1, "symbol": 1, "reels": 5, "ways": 4, "through": 0, "value": 1, "cells": [0, 2, 3, 5, 6, 11, 13], "win": 200}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 8, "value": 2, "symbols": [7, 8, 6, 6, 5, 6, 4, 2, 10, 2, 2, 5, 7, 3, 4], "wins": [{"board": 0, "symbol": 6, "reels": 3, "ways": 2, "through": 2, "value": 2, "cells": [2, 3, 5, 8], "win": 80}], "returned": true, "win": 80}, {"board": 1, "cell": 0, "value": 3, "symbols": [10, 5, 2, 8, 1, 8, 8, 1, 2, 4, 1, 9, 3, 0, 2], "wins": [{"board": 1, "symbol": 1, "reels": 4, "ways": 1, "through": 1, "value": 3, "cells": [0, 4, 7, 10], "win": 60}, {"board": 1, "symbol": 8, "reels": 3, "ways": 2, "through": 2, "value": 3, "cells": [0, 3, 5, 6], "win": 240}], "returned": true, "win": 300}, {"board": 0, "cell": 0, "value": 4, "symbols": [10, 4, 7, 7, 8, 5, 6, 7, 4, 1, 3, 9, 7, 5, 4], "wins": [{"board": 0, "symbol": 7, "reels": 3, "ways": 2, "through": 1, "value": 4, "cells": [0, 2, 3, 7], "win": 150}], "returned": true, "win": 150}, {"board": 1, "cell": 14, "value": 5, "symbols": [6, 2, 1, 9, 0, 9, 4, 0, 7, 5, 4, 3, 3, 1, 10], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 530}, "win": 1130}, {"far": [4, 1, 0, 0, 1, 3, 11, 4, 0, 5, 2, 0, 1, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 2, "through": 0, "value": 1, "cells": [2, 3, 8, 11, 13, 14], "win": 100}], "floodlights": 1, "added": 0, "rally": {"from": 1, "step": 3, "returns": 0, "shots": [{"board": 0, "cell": 14, "value": 5, "symbols": [1, 6, 2, 4, 9, 9, 9, 5, 2, 2, 1, 0, 7, 0, 10], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 100}, {"far": [2, 0, 1, 1, 0, 0, 0, 1, 2, 1, 0, 0, 1, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 8, "through": 0, "value": 1, "cells": [1, 4, 5, 6, 10, 11, 13, 14], "win": 400}, {"board": 1, "symbol": 1, "reels": 5, "ways": 1, "through": 0, "value": 1, "cells": [2, 3, 7, 9, 12], "win": 50}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 3, "returns": 0, "shots": [{"board": 0, "cell": 9, "value": 5, "symbols": [6, 4, 1, 1, 1, 1, 5, 0, 5, 10, 2, 0, 2, 2, 0], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 450}], "step": 3, "win": 5900}, "win": 5920, "spinWin": 20, "finalWin": 5900, "end": "final", "golden": false, "capped": false}
+                rally_bonus:
+                  summary: "A bought Final: its trigger lands three floodlights and wins nothing"
+                  value:
+                    round_id: 0b6f2d84-9a3e-4c71-a5d8-4e9c1f7b3a63
+                    mode: bonus
+                    bet: 100
+                    cost: 10000
+                    payout: 810
+                    balance: 9990810
+                    script: {"mode": "bonus", "spin": {"boards": [[8, 2, 2, 6, 5, 6, 8, 0, 3, 11, 4, 0, 6, 4, 4], [4, 8, 6, 7, 5, 5, 8, 11, 9, 2, 3, 5, 2, 11, 3]], "wins": [], "rallies": [], "floodlights": 3, "win": 0}, "final": {"start": "bonus", "points": 10, "added": 0, "plays": [{"far": [2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 13, "value": 2, "symbols": [0, 2, 5, 8, 1, 7, 6, 3, 8, 4, 8, 4, 3, 10, 3], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}, {"far": [1, 1, 2, 0, 11, 0, 0, 1, 0, 0, 2, 1, 0, 1, 0], "wins": [], "floodlights": 1, "added": 0, "rally": {"from": 1, "step": 0, "returns": 0, "shots": [{"board": 0, "cell": 5, "value": 2, "symbols": [3, 1, 5, 0, 1, 10, 4, 4, 1, 3, 3, 4, 8, 6, 4], "wins": [{"board": 0, "symbol": 1, "reels": 3, "ways": 2, "through": 1, "value": 2, "cells": [1, 4, 5, 8], "win": 30}], "returned": true, "win": 30}, {"board": 1, "cell": 2, "value": 3, "symbols": [5, 1, 10, 7, 0, 2, 8, 1, 8, 4, 2, 4, 0, 8, 1], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 30}, "win": 30}, {"far": [1, 11, 1, 0, 0, 0, 2, 1, 1, 0, 1, 1, 0, 1, 0], "wins": [], "floodlights": 1, "added": 0, "rally": {"from": 1, "step": 1, "returns": 0, "shots": [{"board": 0, "cell": 2, "value": 3, "symbols": [9, 1, 10, 6, 4, 8, 0, 0, 7, 1, 5, 6, 1, 7, 8], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}, {"far": [0, 0, 1, 0, 0, 1, 0, 0, 0, 4, 1, 11, 0, 0, 1], "wins": [{"board": 1, "symbol": 0, "reels": 3, "ways": 12, "through": 0, "value": 1, "cells": [0, 1, 3, 4, 6, 7, 8], "win": 120}], "floodlights": 1, "added": 0, "rally": {"from": 1, "step": 1, "returns": 0, "shots": [{"board": 0, "cell": 13, "value": 3, "symbols": [3, 4, 5, 4, 5, 8, 8, 5, 1, 3, 7, 2, 4, 10, 1], "wins": [{"board": 0, "symbol": 5, "reels": 3, "ways": 1, "through": 0, "value": 3, "cells": [2, 4, 7], "win": 20}], "returned": false, "win": 20}], "golden": false, "win": 20}, "win": 140}, {"far": [9, 1, 1, 6, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1, 0], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 1, "returns": 0, "shots": [{"board": 0, "cell": 12, "value": 3, "symbols": [4, 9, 4, 3, 1, 8, 4, 0, 5, 5, 2, 0, 10, 4, 0], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}, {"far": [1, 4, 2, 2, 0, 1, 0, 0, 0, 3, 1, 0, 1, 2, 1], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 1, "returns": 0, "shots": [{"board": 0, "cell": 12, "value": 3, "symbols": [1, 2, 0, 1, 6, 1, 5, 8, 0, 3, 9, 8, 10, 8, 1], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}, {"far": [0, 1, 1, 0, 0, 3, 1, 2, 2, 3, 1, 0, 1, 0, 0], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 1, "returns": 0, "shots": [{"board": 0, "cell": 6, "value": 3, "symbols": [6, 2, 2, 1, 8, 6, 10, 5, 3, 1, 8, 0, 7, 1, 8], "wins": [{"board": 0, "symbol": 6, "reels": 3, "ways": 1, "through": 1, "value": 3, "cells": [0, 5, 6], "win": 60}], "returned": true, "win": 60}, {"board": 1, "cell": 14, "value": 4, "symbols": [7, 5, 3, 7, 5, 7, 1, 0, 8, 1, 4, 3, 8, 0, 10], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 60}, "win": 60}, {"far": [1, 0, 0, 1, 0, 1, 5, 2, 1, 0, 1, 1, 0, 0, 0], "wins": [{"board": 1, "symbol": 1, "reels": 4, "ways": 4, "through": 0, "value": 1, "cells": [0, 3, 5, 8, 10, 11], "win": 80}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 2, "returns": 0, "shots": [{"board": 0, "cell": 0, "value": 4, "symbols": [10, 6, 2, 9, 0, 8, 3, 4, 3, 6, 1, 1, 6, 2, 1], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 80}, {"far": [5, 0, 6, 0, 1, 3, 11, 3, 0, 1, 0, 1, 0, 3, 1], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 1, "through": 0, "value": 1, "cells": [1, 3, 8, 10, 12], "win": 50}], "floodlights": 1, "added": 0, "rally": {"from": 1, "step": 2, "returns": 0, "shots": [{"board": 0, "cell": 14, "value": 4, "symbols": [6, 9, 1, 9, 0, 0, 3, 4, 5, 2, 4, 1, 1, 1, 10], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 50}, {"far": [1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 3], "wins": [{"board": 1, "symbol": 1, "reels": 5, "ways": 9, "through": 0, "value": 1, "cells": [0, 1, 2, 3, 4, 5, 8, 11, 13], "win": 450}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 2, "returns": 0, "shots": [{"board": 0, "cell": 14, "value": 4, "symbols": [6, 3, 0, 1, 0, 2, 3, 2, 9, 5, 5, 5, 0, 4, 10], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 450}], "step": 2, "win": 810}, "win": 810, "spinWin": 0, "finalWin": 810, "end": "final", "golden": false, "capped": false}
+                rally_smash:
+                  summary: "Smash: the Final with fewer points, the ball served from higher up the ladder"
+                  value:
+                    round_id: 6d8a1e53-2b7f-4a09-8c4e-9f3b5d0a7c19
+                    mode: smash
+                    bet: 100
+                    cost: 10000
+                    payout: 2440
+                    balance: 9992440
+                    script: {"mode": "smash", "spin": {"boards": [[1, 2, 5, 1, 4, 11, 11, 7, 3, 2, 11, 7, 3, 9, 4], [0, 1, 5, 6, 2, 9, 6, 0, 9, 9, 0, 3, 4, 1, 8]], "wins": [], "rallies": [], "floodlights": 3, "win": 0}, "final": {"start": "smash", "points": 8, "added": 0, "plays": [{"far": [9, 4, 8, 0, 1, 11, 8, 5, 5, 6, 1, 3, 9, 0, 5], "wins": [], "floodlights": 1, "added": 0, "rally": {"from": 1, "step": 5, "returns": 0, "shots": [{"board": 0, "cell": 0, "value": 8, "symbols": [10, 2, 5, 4, 6, 2, 0, 1, 1, 7, 8, 7, 2, 0, 9], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}, {"far": [9, 6, 3, 7, 4, 9, 9, 9, 8, 1, 1, 9, 7, 3, 7], "wins": [{"board": 1, "symbol": 9, "reels": 4, "ways": 2, "through": 0, "value": 1, "cells": [0, 5, 6, 7, 11], "win": 400}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 5, "returns": 0, "shots": [{"board": 0, "cell": 2, "value": 8, "symbols": [1, 9, 10, 7, 2, 4, 2, 5, 5, 1, 1, 3, 6, 5, 8], "wins": [{"board": 0, "symbol": 2, "reels": 3, "ways": 1, "through": 1, "value": 8, "cells": [2, 4, 6], "win": 80}], "returned": true, "win": 80}, {"board": 1, "cell": 12, "value": 10, "symbols": [7, 4, 2, 2, 2, 6, 8, 4, 5, 7, 3, 3, 10, 4, 2], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 80}, "win": 480}, {"far": [9, 3, 2, 8, 9, 2, 0, 7, 9, 8, 1, 3, 1, 5, 3], "wins": [{"board": 1, "symbol": 9, "reels": 3, "ways": 1, "through": 0, "value": 1, "cells": [0, 4, 8], "win": 80}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 6, "returns": 0, "shots": [{"board": 0, "cell": 12, "value": 10, "symbols": [1, 3, 1, 6, 9, 5, 5, 6, 6, 7, 1, 7, 10, 1, 1], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 80}, {"far": [9, 0, 6, 7, 1, 9, 9, 2, 0, 4, 1, 1, 7, 4, 5], "wins": [{"board": 1, "symbol": 9, "reels": 3, "ways": 1, "through": 0, "value": 1, "cells": [0, 5, 6], "win": 80}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 6, "returns": 0, "shots": [{"board": 0, "cell": 1, "value": 10, "symbols": [6, 10, 9, 5, 4, 6, 3, 1, 3, 2, 7, 0, 1, 4, 6], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 80}, {"far": [0, 9, 5, 3, 2, 9, 2, 2, 5, 9, 9, 3, 9, 9, 9], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 6, "returns": 0, "shots": [{"board": 0, "cell": 0, "value": 10, "symbols": [10, 0, 8, 2, 0, 3, 7, 4, 3, 7, 3, 2, 7, 8, 4], "wins": [{"board": 0, "symbol": 3, "reels": 4, "ways": 1, "through": 1, "value": 10, "cells": [0, 5, 8, 10], "win": 200}], "returned": true, "win": 200}, {"board": 1, "cell": 10, "value": 12, "symbols": [7, 3, 4, 0, 5, 5, 8, 6, 3, 8, 10, 2, 2, 7, 1], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 200}, "win": 200}, {"far": [9, 0, 8, 8, 8, 5, 9, 2, 1, 7, 1, 9, 8, 6, 9], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 2, "value": 12, "symbols": [4, 3, 10, 3, 4, 7, 9, 5, 6, 8, 2, 5, 2, 4, 0], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}, {"far": [8, 1, 9, 6, 9, 9, 9, 5, 7, 4, 9, 2, 9, 2, 9], "wins": [{"board": 1, "symbol": 9, "reels": 5, "ways": 4, "through": 0, "value": 1, "cells": [2, 4, 5, 6, 10, 12, 14], "win": 1600}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 11, "value": 12, "symbols": [7, 5, 0, 2, 4, 6, 2, 4, 5, 2, 3, 10, 1, 8, 9], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 1600}, {"far": [1, 8, 3, 9, 2, 5, 9, 6, 5, 5, 9, 1, 1, 7, 4], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 10, "value": 12, "symbols": [6, 3, 1, 6, 3, 4, 2, 7, 0, 5, 10, 5, 0, 7, 0], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}], "step": 7, "win": 2440}, "win": 2440, "spinWin": 0, "finalWin": 2440, "end": "final", "golden": false, "capped": false}
+                rally_championship:
+                  summary: "Championship: the Final with the ball served from higher still"
+                  value:
+                    round_id: f1c94b27-5e0d-4b36-a7f2-3d6e8a1c9b55
+                    mode: championship
+                    bet: 100
+                    cost: 30000
+                    payout: 10300
+                    balance: 9980300
+                    script: {"mode": "championship", "spin": {"boards": [[1, 2, 3, 5, 2, 11, 3, 7, 9, 4, 11, 5, 2, 7, 4], [8, 8, 5, 8, 2, 4, 1, 5, 9, 1, 2, 4, 8, 3, 11]], "wins": [], "rallies": [], "floodlights": 3, "win": 0}, "final": {"start": "championship", "points": 10, "added": 0, "plays": [{"far": [4, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 16, "through": 0, "value": 1, "cells": [1, 2, 3, 6, 8, 9, 10, 12, 13], "win": 800}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 6, "returns": 0, "shots": [{"board": 0, "cell": 6, "value": 10, "symbols": [2, 0, 4, 2, 0, 1, 10, 9, 7, 4, 4, 8, 5, 9, 0], "wins": [{"board": 0, "symbol": 0, "reels": 3, "ways": 1, "through": 1, "value": 10, "cells": [1, 4, 6], "win": 100}, {"board": 0, "symbol": 2, "reels": 3, "ways": 1, "through": 1, "value": 10, "cells": [0, 3, 6], "win": 100}], "returned": true, "win": 200}, {"board": 1, "cell": 2, "value": 12, "symbols": [7, 4, 10, 9, 3, 3, 7, 2, 8, 0, 3, 6, 0, 5, 8], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 200}, "win": 1000}, {"far": [0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 48, "through": 0, "value": 1, "cells": [0, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14], "win": 2400}, {"board": 1, "symbol": 1, "reels": 4, "ways": 1, "through": 0, "value": 1, "cells": [1, 3, 7, 11], "win": 20}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 14, "value": 12, "symbols": [6, 6, 3, 3, 7, 3, 2, 4, 2, 8, 1, 7, 4, 8, 10], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 2420}, {"far": [5, 1, 1, 1, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0], "wins": [{"board": 1, "symbol": 1, "reels": 5, "ways": 4, "through": 0, "value": 1, "cells": [1, 2, 3, 4, 7, 11, 13], "win": 200}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 14, "value": 12, "symbols": [1, 0, 0, 7, 4, 2, 4, 5, 4, 2, 9, 5, 3, 7, 10], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 200}, {"far": [6, 0, 0, 1, 0, 2, 1, 1, 1, 0, 1, 0, 1, 1, 1], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 2, "value": 12, "symbols": [4, 1, 10, 4, 2, 1, 5, 7, 3, 4, 1, 7, 3, 0, 1], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}, {"far": [0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1], "wins": [{"board": 1, "symbol": 0, "reels": 4, "ways": 24, "through": 0, "value": 1, "cells": [0, 2, 4, 5, 6, 7, 8, 9, 11], "win": 480}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 12, "value": 12, "symbols": [6, 8, 9, 0, 7, 8, 0, 1, 4, 9, 1, 9, 10, 8, 6], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 480}, {"far": [2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 72, "through": 0, "value": 1, "cells": [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14], "win": 3600}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 13, "value": 12, "symbols": [7, 3, 5, 2, 9, 1, 7, 7, 7, 0, 1, 1, 2, 10, 1], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 3600}, {"far": [2, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 5, 0, 3], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 12, "through": 0, "value": 1, "cells": [1, 2, 3, 5, 7, 9, 10, 11, 13], "win": 600}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 11, "value": 12, "symbols": [2, 2, 3, 4, 6, 7, 4, 8, 0, 9, 9, 10, 3, 7, 2], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 600}, {"far": [1, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 1, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 36, "through": 0, "value": 1, "cells": [1, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14], "win": 1800}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 10, "value": 12, "symbols": [2, 0, 2, 0, 0, 1, 7, 3, 9, 7, 10, 3, 1, 2, 3], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 1800}, {"far": [0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 3, "ways": 12, "through": 0, "value": 1, "cells": [0, 1, 2, 3, 4, 7, 8], "win": 120}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 9, "value": 12, "symbols": [4, 8, 3, 6, 2, 1, 4, 5, 7, 10, 4, 6, 4, 3, 6], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 120}, {"far": [0, 3, 0, 1, 4, 1, 1, 0, 0, 0, 0, 0, 6, 1, 0], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 7, "returns": 0, "shots": [{"board": 0, "cell": 13, "value": 12, "symbols": [4, 5, 9, 5, 1, 9, 3, 9, 1, 8, 3, 7, 7, 10, 1], "wins": [{"board": 0, "symbol": 9, "reels": 3, "ways": 1, "through": 0, "value": 12, "cells": [2, 5, 7], "win": 80}], "returned": false, "win": 80}], "golden": false, "win": 80}, "win": 80}], "step": 7, "win": 10300}, "win": 10300, "spinWin": 0, "finalWin": 10300, "end": "final", "golden": false, "capped": false}
+                rally_golden:
+                  summary: "Golden: the Final with returns already on the scoreboard at every serve"
+                  value:
+                    round_id: 92e5c0a8-3f1b-4d67-b4c9-8a2e6f0d1b74
+                    mode: golden
+                    bet: 100
+                    cost: 50000
+                    payout: 17690
+                    balance: 9967690
+                    script: {"mode": "golden", "spin": {"boards": [[2, 3, 7, 3, 9, 0, 0, 2, 11, 1, 0, 1, 11, 2, 0], [7, 2, 9, 9, 9, 6, 1, 7, 7, 6, 1, 5, 9, 11, 8]], "wins": [], "rallies": [], "floodlights": 3, "win": 0}, "final": {"start": "golden", "points": 9, "added": 0, "plays": [{"far": [0, 1, 2, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 18, "through": 0, "value": 1, "cells": [0, 3, 6, 7, 8, 9, 10, 11, 12, 14], "win": 900}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 9, "returns": 4, "shots": [{"board": 0, "cell": 8, "value": 20, "symbols": [0, 5, 7, 5, 0, 4, 4, 0, 10, 7, 4, 2, 2, 3, 5], "wins": [{"board": 0, "symbol": 0, "reels": 3, "ways": 2, "through": 1, "value": 20, "cells": [0, 4, 7, 8], "win": 210}, {"board": 0, "symbol": 5, "reels": 3, "ways": 1, "through": 1, "value": 20, "cells": [1, 3, 8], "win": 400}], "returned": true, "win": 610}, {"board": 1, "cell": 9, "value": 25, "symbols": [7, 0, 2, 4, 3, 3, 3, 0, 8, 10, 5, 1, 4, 1, 9], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 610}, "win": 1510}, {"far": [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 108, "through": 0, "value": 1, "cells": [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14], "win": 5400}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 10, "returns": 4, "shots": [{"board": 0, "cell": 7, "value": 25, "symbols": [1, 5, 1, 4, 3, 0, 9, 10, 7, 2, 3, 2, 3, 6, 5], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 5400}, {"far": [4, 1, 0, 1, 0, 9, 0, 0, 1, 1, 1, 0, 0, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 6, "through": 0, "value": 1, "cells": [2, 4, 6, 7, 11, 12, 13, 14], "win": 300}, {"board": 1, "symbol": 1, "reels": 4, "ways": 2, "through": 0, "value": 1, "cells": [1, 3, 8, 9, 10], "win": 40}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 10, "returns": 4, "shots": [{"board": 0, "cell": 9, "value": 25, "symbols": [5, 3, 5, 6, 4, 4, 6, 8, 1, 10, 3, 3, 3, 3, 2], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 340}, {"far": [0, 11, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 3], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 48, "through": 0, "value": 1, "cells": [0, 2, 3, 4, 5, 6, 8, 10, 11, 12, 13], "win": 2400}], "floodlights": 1, "added": 0, "rally": {"from": 1, "step": 10, "returns": 4, "shots": [{"board": 0, "cell": 9, "value": 25, "symbols": [0, 5, 1, 0, 2, 0, 4, 4, 3, 10, 0, 6, 6, 2, 0], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 2400}, {"far": [0, 1, 2, 0, 0, 2, 0, 1, 0, 0, 0, 0, 0, 9, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 24, "through": 0, "value": 1, "cells": [0, 3, 4, 6, 8, 9, 10, 11, 12, 14], "win": 1200}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 10, "returns": 4, "shots": [{"board": 0, "cell": 8, "value": 25, "symbols": [1, 3, 3, 2, 7, 6, 2, 7, 10, 7, 2, 5, 5, 0, 4], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 1200}, {"far": [0, 0, 1, 0, 0, 0, 0, 0, 4, 1, 0, 1, 1, 1, 2], "wins": [{"board": 1, "symbol": 0, "reels": 4, "ways": 12, "through": 0, "value": 1, "cells": [0, 1, 3, 4, 5, 6, 7, 10], "win": 240}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 10, "returns": 4, "shots": [{"board": 0, "cell": 0, "value": 25, "symbols": [10, 1, 6, 3, 1, 3, 5, 6, 5, 1, 3, 3, 4, 1, 0], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 240}, {"far": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 108, "through": 0, "value": 1, "cells": [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 5400}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 10, "returns": 4, "shots": [{"board": 0, "cell": 5, "value": 25, "symbols": [7, 0, 2, 3, 0, 10, 3, 5, 1, 9, 7, 3, 6, 6, 2], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 5400}, {"far": [1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 3, 9, 0, 1, 0], "wins": [], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 10, "returns": 4, "shots": [{"board": 0, "cell": 14, "value": 25, "symbols": [3, 5, 8, 0, 1, 8, 3, 4, 1, 8, 5, 4, 2, 4, 10], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 0}, {"far": [0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 24, "through": 0, "value": 1, "cells": [0, 2, 3, 4, 6, 7, 8, 9, 13, 14], "win": 1200}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 10, "returns": 4, "shots": [{"board": 0, "cell": 10, "value": 25, "symbols": [1, 2, 8, 4, 0, 4, 9, 0, 1, 1, 10, 1, 0, 6, 6], "wins": [], "returned": false, "win": 0}], "golden": false, "win": 0}, "win": 1200}], "step": 10, "win": 17690}, "win": 17690, "spinWin": 0, "finalWin": 17690, "end": "final", "golden": false, "capped": false}
+                rally_golden_rally:
+                  summary: "The Golden Rally: a serve of the Final, from the 4 returns Golden starts it with, reaches 15 on the scoreboard, which wins the top prize, the cap, and ends the round"
+                  value:
+                    round_id: 4a7c2e91-8b5d-4f03-a6e1-9d3b7f0c5a28
+                    mode: golden
+                    bet: 100
+                    cost: 50000
+                    payout: 5000000
+                    balance: 14950000
+                    script: {"mode": "golden", "spin": {"boards": [[6, 3, 8, 9, 11, 1, 11, 11, 4, 2, 8, 1, 5, 1, 8], [9, 0, 4, 8, 2, 2, 0, 5, 0, 2, 0, 3, 2, 6, 2]], "wins": [], "rallies": [], "floodlights": 3, "win": 0}, "final": {"start": "golden", "points": 9, "added": 0, "plays": [{"far": [2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"board": 1, "symbol": 0, "reels": 5, "ways": 108, "through": 0, "value": 1, "cells": [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 5400}], "floodlights": 0, "added": 0, "rally": {"from": 1, "step": 9, "returns": 4, "shots": [{"board": 0, "cell": 8, "value": 20, "symbols": [7, 5, 9, 2, 9, 0, 2, 0, 10, 2, 6, 2, 9, 7, 7], "wins": [{"board": 0, "symbol": 9, "reels": 3, "ways": 1, "through": 1, "value": 20, "cells": [2, 4, 8], "win": 1600}], "returned": true, "win": 1600}, {"board": 1, "cell": 2, "value": 25, "symbols": [4, 5, 10, 3, 9, 2, 0, 3, 9, 3, 0, 4, 5, 1, 1], "wins": [{"board": 1, "symbol": 3, "reels": 4, "ways": 1, "through": 1, "value": 25, "cells": [2, 3, 7, 9], "win": 500}, {"board": 1, "symbol": 9, "reels": 3, "ways": 1, "through": 1, "value": 25, "cells": [2, 4, 8], "win": 2000}], "returned": true, "win": 2500}, {"board": 0, "cell": 8, "value": 30, "symbols": [1, 6, 0, 6, 7, 6, 5, 6, 10, 2, 6, 1, 7, 1, 0], "wins": [{"board": 0, "symbol": 6, "reels": 4, "ways": 4, "through": 2, "value": 30, "cells": [1, 3, 5, 7, 8, 10], "win": 3720}], "returned": true, "win": 3720}, {"board": 1, "cell": 0, "value": 40, "symbols": [10, 5, 8, 1, 4, 3, 6, 0, 3, 4, 1, 5, 7, 3, 2], "wins": [{"board": 1, "symbol": 3, "reels": 3, "ways": 1, "through": 1, "value": 40, "cells": [0, 5, 8], "win": 400}], "returned": true, "win": 400}, {"board": 0, "cell": 9, "value": 50, "symbols": [3, 5, 4, 6, 4, 9, 0, 4, 8, 10, 8, 1, 1, 3, 2], "wins": [{"board": 0, "symbol": 4, "reels": 4, "ways": 1, "through": 1, "value": 50, "cells": [2, 4, 7, 9], "win": 1000}], "returned": true, "win": 1000}, {"board": 1, "cell": 0, "value": 75, "symbols": [10, 0, 8, 2, 3, 4, 7, 3, 0, 0, 8, 3, 6, 2, 0], "wins": [{"board": 1, "symbol": 3, "reels": 4, "ways": 1, "through": 1, "value": 75, "cells": [0, 4, 7, 11], "win": 1500}], "returned": true, "win": 1500}, {"board": 0, "cell": 3, "value": 100, "symbols": [5, 2, 5, 10, 7, 1, 2, 9, 0, 4, 2, 6, 4, 0, 6], "wins": [{"board": 0, "symbol": 2, "reels": 4, "ways": 1, "through": 1, "value": 100, "cells": [1, 3, 6, 10], "win": 2000}], "returned": true, "win": 2000}, {"board": 1, "cell": 1, "value": 150, "symbols": [5, 10, 1, 8, 1, 0, 1, 2, 3, 5, 3, 7, 1, 1, 0], "wins": [{"board": 1, "symbol": 1, "reels": 3, "ways": 2, "through": 1, "value": 150, "cells": [1, 2, 4, 6], "win": 1510}], "returned": true, "win": 1510}, {"board": 0, "cell": 14, "value": 250, "symbols": [1, 0, 6, 7, 4, 0, 9, 0, 8, 7, 0, 4, 4, 5, 10], "wins": [{"board": 0, "symbol": 0, "reels": 5, "ways": 1, "through": 1, "value": 250, "cells": [1, 5, 7, 10, 14], "win": 12500}], "returned": true, "win": 12500}, {"board": 1, "cell": 9, "value": 500, "symbols": [1, 5, 2, 1, 6, 2, 1, 8, 1, 10, 3, 6, 2, 1, 9], "wins": [{"board": 1, "symbol": 1, "reels": 5, "ways": 2, "through": 2, "value": 500, "cells": [0, 3, 6, 8, 9, 13], "win": 50000}], "returned": true, "win": 50000}, {"board": 0, "cell": 6, "value": 500, "symbols": [0, 7, 9, 6, 7, 0, 10, 6, 9, 8, 4, 5, 1, 5, 5], "wins": [{"board": 0, "symbol": 0, "reels": 3, "ways": 1, "through": 1, "value": 500, "cells": [0, 5, 6], "win": 5000}, {"board": 0, "symbol": 7, "reels": 3, "ways": 1, "through": 1, "value": 500, "cells": [1, 4, 6], "win": 15000}], "returned": true, "win": 20000}], "golden": true, "win": 96730}, "win": 102130}], "step": 18, "win": 102130}, "win": 5000000, "spinWin": 0, "finalWin": 102130, "end": "golden", "golden": true, "capped": false}
+                rally_capped:
+                  summary: "Chosen draws, not a likely round: every cell a trophy and a ball on both boards. Every win passes through the ball, and the near board's rally returns every shot until its 12th brings the round to the cap"
+                  value:
+                    round_id: 3c7f1e92-a5d4-4b08-8e6c-0f2b9d5a7e15
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 5000000
+                    balance: 14999900
+                    script: {"mode": "base", "spin": {"boards": [[9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9]], "wins": [{"board": 0, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 1, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 97200}, {"board": 1, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 1, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 97200}], "rallies": [{"from": 0, "step": 0, "returns": 0, "shots": [{"board": 1, "cell": 5, "value": 2, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 1, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 2, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 129600}], "returned": true, "win": 129600}, {"board": 0, "cell": 5, "value": 3, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 0, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 3, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 162000}], "returned": true, "win": 162000}, {"board": 1, "cell": 5, "value": 4, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 1, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 4, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 194400}], "returned": true, "win": 194400}, {"board": 0, "cell": 5, "value": 5, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 0, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 5, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 226800}], "returned": true, "win": 226800}, {"board": 1, "cell": 5, "value": 6, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 1, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 6, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 259200}], "returned": true, "win": 259200}, {"board": 0, "cell": 5, "value": 8, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 0, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 8, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 324000}], "returned": true, "win": 324000}, {"board": 1, "cell": 5, "value": 10, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 1, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 10, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 388800}], "returned": true, "win": 388800}, {"board": 0, "cell": 5, "value": 12, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 0, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 12, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 453600}], "returned": true, "win": 453600}, {"board": 1, "cell": 5, "value": 15, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 1, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 15, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 550800}], "returned": true, "win": 550800}, {"board": 0, "cell": 5, "value": 20, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 0, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 20, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 712800}], "returned": true, "win": 712800}, {"board": 1, "cell": 5, "value": 25, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 1, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 25, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 874800}], "returned": true, "win": 874800}, {"board": 0, "cell": 5, "value": 30, "symbols": [9, 9, 9, 9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9], "wins": [{"board": 0, "symbol": 9, "reels": 5, "ways": 243, "through": 81, "value": 30, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "win": 1036800}], "returned": true, "win": 528800}], "golden": false, "win": 4805600}], "floodlights": 0, "win": 5000000}, "final": null, "win": 5000000, "spinWin": 5000000, "finalWin": 0, "end": "capped", "golden": false, "capped": true}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
@@ -4227,6 +4470,7 @@ components:
         needle: { $ref: '#/components/schemas/NeedleRound' }
         lift: { $ref: '#/components/schemas/LiftRound' }
         tower: { $ref: '#/components/schemas/TowerRound' }
+        rally: { $ref: '#/components/schemas/RallyRound' }
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Present only for a free round (see Free rounds), which has no bet transaction.
@@ -4594,6 +4838,23 @@ components:
           properties:
             spin: { type: integer, minimum: 0, multipleOf: 10, description: "What the normal spin won, the script's `spinWin`; `top` when the normal spin filled the tower; 0 for a bought round." }
             pour: { type: integer, minimum: 0, multipleOf: 10, description: "What Midnight Pour won, the script's `pourWin`; `top` less `spinWin` when Midnight Pour filled the tower; 0 when it did not start." }
+    RallyRound:
+      type: object
+      description: Rally rounds only; absent for other games.
+      required: [mode, bet, cost, win_x100]
+      properties:
+        mode: { $ref: '#/components/schemas/RallyMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited, the bet transaction's `amount`; 0 for a free round.
+        win_x100:
+          type: object
+          description: The win split, in hundredths of the play amount; the Golden Rally's prize goes to the part it came in, so the two always add up to `script.win`. The payout is `floor(bet * (spin + final) / 100)`.
+          required: [spin, final]
+          properties:
+            spin: { type: integer, minimum: 0, multipleOf: 10, description: "What the normal spin won, its boards and its rallies, the script's `spinWin`; `top` when a rally of the normal spin was the Golden Rally; 0 for a bought round." }
+            final: { type: integer, minimum: 0, multipleOf: 10, description: "What the Final won, the script's `finalWin`; `top` less `spinWin` when a rally of the Final was the Golden Rally; 0 when it did not start." }
     HoldAndWinRound:
       type: object
       description: Hold-and-win rounds only; absent for other games.
@@ -4757,7 +5018,7 @@ components:
             reward's, and the reward is neither cancelled nor expired and has rounds left. Soonest `expires_at` first.
           items: { $ref: '#/components/schemas/OpenReward' }
         game:
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower and galton games only. The display model; `kind` tells the families apart.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally and galton games only. The display model; `kind` tells the families apart.
           oneOf:
             - $ref: '#/components/schemas/HoldAndWinGame'
             - $ref: '#/components/schemas/PayAnywhereGame'
@@ -4780,11 +5041,12 @@ components:
             - $ref: '#/components/schemas/NeedleGame'
             - $ref: '#/components/schemas/LiftGame'
             - $ref: '#/components/schemas/TowerGame'
+            - $ref: '#/components/schemas/RallyGame'
             - $ref: '#/components/schemas/GaltonGame'
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift and tower games only. The play amounts this session may use, smallest first: the
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower and rally games only. The play amounts this session may use, smallest first: the
             operator's minimum stake for the currency, then every amount of 1, 2 or 5 times a power of ten minor units
             above it, up to the maximum stake, at most 16 amounts in all. A scratch game's are instead the prices of its
             list for the session's currency (`game.prices`) that are inside the stake limits.
@@ -4793,10 +5055,10 @@ components:
           items: { $ref: '#/components/schemas/PositiveAmount' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift and tower games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, ignition, starfall, wall, hotlane, silver or gold round in this game and currency when it is in `bets`, otherwise the smallest.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower and rally games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, ignition, starfall, wall, hotlane, silver or gold round in this game and currency when it is in `bets`, otherwise the smallest.
         stake_limits:
           type: object
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
           required: [min, max]
           properties:
             min: { $ref: '#/components/schemas/PositiveAmount' }
@@ -4821,10 +5083,10 @@ components:
         request_id: { type: string, description: 'Idempotency key, unique per game session.' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift or tower round, which debits its `cost`; a scratch round's is a price on the game's list.
+          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower or rally round, which debits its `cost`; a scratch round's is a price on the game's list.
         mode:
           $ref: '#/components/schemas/RoundModeRequest'
-          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift and tower games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift and tower games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers, folds and tower games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds, ice and lift games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only; `silver` and `gold` for scratch games only; `loud` and `heavy` for rings games only; `express`, `overtime` and `lastlap` for lane games only; `wide` and `chase` for herd games only; `ignition`, `run` and `mach` for needle games only; `megawatt` for lift games only; `magnum` for tower games only.
+          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower and rally games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower and rally games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers, folds and tower games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds, ice and lift games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only; `silver` and `gold` for scratch games only; `loud` and `heavy` for rings games only; `express`, `overtime` and `lastlap` for lane games only; `wide` and `chase` for herd games only; `ignition`, `run` and `mach` for needle games only; `megawatt` for lift games only; `magnum` for tower games only; `smash`, `championship` and `golden` for rally games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -4844,7 +5106,7 @@ components:
           $ref: '#/components/schemas/GaltonRisk'
           description: Galton games only, required for them.
     GameRoundResponse:
-      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames`, `scratch`, `rings`, `lane`, `herd`, `needle`, `lift`, `tower` or `galton`). Their required fields and scripts differ, so a response matches only its own."
+      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames`, `scratch`, `rings`, `lane`, `herd`, `needle`, `lift`, `tower`, `rally` or `galton`). Their required fields and scripts differ, so a response matches only its own."
       anyOf:
         - $ref: '#/components/schemas/WeightedRoundResponse'
         - $ref: '#/components/schemas/HoldAndWinRoundResponse'
@@ -4868,6 +5130,7 @@ components:
         - $ref: '#/components/schemas/NeedleRoundResponse'
         - $ref: '#/components/schemas/LiftRoundResponse'
         - $ref: '#/components/schemas/TowerRoundResponse'
+        - $ref: '#/components/schemas/RallyRoundResponse'
         - $ref: '#/components/schemas/GaltonRoundResponse'
     WeightedRoundResponse:
       type: object
@@ -5224,6 +5487,22 @@ components:
         balance: { $ref: '#/components/schemas/Amount' }
         script: { $ref: '#/components/schemas/TowerScript' }
         reward: { $ref: '#/components/schemas/RoundReward' }
+    RallyRoundResponse:
+      type: object
+      required: [round_id, mode, bet, cost, payout, balance, script]
+      properties:
+        round_id: { type: string, description: 'For a fun round, an id for the client only: it is never recorded.' }
+        mode: { $ref: '#/components/schemas/RallyMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited by the wallet bet; 0 for a free round.
+        payout:
+          $ref: '#/components/schemas/Amount'
+          description: The amount credited by the wallet win, `floor(bet * script.win / 100)`.
+        balance: { $ref: '#/components/schemas/Amount' }
+        script: { $ref: '#/components/schemas/RallyScript' }
+        reward: { $ref: '#/components/schemas/RoundReward' }
     GaltonRoundResponse:
       type: object
       required: [round_id, bet, payout, balance, script]
@@ -5260,11 +5539,11 @@ components:
         multiplier: { type: integer, minimum: 0, maximum: 100000, description: "The table's multiplier for `slot`, in hundredths of the bet." }
     RoundMode:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift and tower games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift and tower games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers, folds and tower games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds, ice and lift games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games; `silver` and `gold` in scratch games; `loud` and `heavy` in rings games; `express`, `overtime` and `lastlap` in lane games; `wide` and `chase` in herd games; `ignition`, `run` and `mach` in needle games; `megawatt` in lift games; `magnum` in tower games (see Games).'
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum, smash, championship, golden]
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower and rally games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower and rally games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers, folds and tower games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds, ice and lift games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games; `silver` and `gold` in scratch games; `loud` and `heavy` in rings games; `express`, `overtime` and `lastlap` in lane games; `wide` and `chase` in herd games; `ignition`, `run` and `mach` in needle games; `megawatt` in lift games; `magnum` in tower games; `smash`, `championship` and `golden` in rally games (see Games).'
     RoundModeRequest:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum, polish, rose]
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum, smash, championship, golden, polish, rose]
       description: A round request's mode, a `RoundMode`. `polish` and `rose` are the former spellings of `charged` and `singularity` and mean the same in any round request; they are kept so that a request made before Foldline was renamed can be retried as it was sent. Clients send `charged` and `singularity`.
     Pots:
       type: array
@@ -5964,7 +6243,7 @@ components:
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift and tower games only. The play amounts a session in this currency offers, as
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower and rally games only. The play amounts a session in this currency offers, as
             `/game/open`'s `bets`; for a scratch game, the prices of its list for this currency inside the stake limits. A
             reward's `bet` for this game must be one of them.
           minItems: 1
@@ -5991,7 +6270,7 @@ components:
         rounds: { type: integer, minimum: 1, maximum: 1000, description: The number of free rounds. }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift or tower round's play amount.
+          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower or rally round's play amount.
         expires_at:
           type: string
           format: date-time
@@ -9646,6 +9925,250 @@ components:
       description: "A symbol, by its id in the display model's `symbols` (0-7 the items, 8-13 the bottles)."
       minimum: 0
       maximum: 13
+    RallyGame:
+      type: object
+      description: |
+        Rally only. What the client draws and explains, without the engine: the twelve symbols, the win table per way
+        for runs of 3, 4 and 5 reels, the ladder of the ball's values, the returns that make the Golden Rally, the
+        floodlights that start the Final and its points, the retrigger, how the Final starts from floodlights and in
+        each bought mode, the Golden Rally's prize, the cap and the prices. The two boards (5 reels by 3 rows each, 243
+        ways) are rules of the family and have no fields. The weight sets, the ball's chance in a normal spin and the
+        limit on the Final's points stay on the server. Amounts (`pays`, `top`, `cap`, `costs`) are in hundredths of the
+        play amount. The game's RTP is on its game sheets.
+      required: [kind, id, version, name, symbols, pays, ladder, golden, trigger, retrigger, starts, top, cap, costs]
+      properties:
+        kind: { type: string, const: rally }
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: "The game's version; rounds record it." }
+        name: { type: string }
+        symbols:
+          type: array
+          description: 'The twelve symbols, by id: 0 to 4 the lows, 5 to 9 the highs, 10 the ball (wild), 11 the floodlight (scatter).'
+          minItems: 12
+          maxItems: 12
+          items:
+            type: object
+            required: [id, key, name]
+            properties:
+              id: { $ref: '#/components/schemas/RallySymbol' }
+              key: { type: string }
+              name: { type: string }
+        pays:
+          type: array
+          description: 'Per paying symbol 0 to 9, what a run of 3, 4 and 5 reels wins per way, before the ball.'
+          minItems: 10
+          maxItems: 10
+          items: { type: array, minItems: 3, maxItems: 3, items: { type: integer, minimum: 10, multipleOf: 10 } }
+        ladder:
+          type: array
+          description: "The ball's value with 0, 1, 2 ... steps climbed: each return climbs one, and past the last it stays there. It never goes down."
+          minItems: 1
+          maxItems: 100
+          items: { type: integer, minimum: 1, maximum: 10000 }
+        golden: { type: integer, minimum: 1, maximum: 30, description: 'The returns in one rally that make the Golden Rally.' }
+        trigger:
+          type: object
+          description: "The Final from a normal spin: `floodlights[0]` floodlights or more on the two boards start it, with `points[i]` points for `floodlights[i]` floodlights (the last for that many or more)."
+          required: [floodlights, points]
+          properties:
+            floodlights: { type: array, minItems: 3, maxItems: 3, items: { type: integer, minimum: 1, maximum: 30 } }
+            points: { type: array, minItems: 3, maxItems: 3, items: { type: integer, minimum: 1 } }
+        retrigger:
+          type: object
+          description: "In the Final: `floodlights` floodlights or more on a point's far board add `points` points."
+          required: [floodlights, points]
+          properties:
+            floodlights: { type: integer, minimum: 1, maximum: 15 }
+            points: { type: integer, minimum: 0 }
+        starts:
+          type: object
+          description: "How the Final starts: from floodlights in a normal spin (`triggered`, its points from `trigger`), and in each bought mode, from its trigger."
+          required: [triggered, bonus, smash, championship, golden]
+          properties:
+            triggered:
+              type: object
+              required: [value, returns]
+              properties:
+                value: { type: integer, minimum: 0, description: "The ladder step the Final's first serve carries." }
+                returns: { type: integer, minimum: 0, description: 'The returns on the scoreboard at the start of every serve.' }
+            bonus: { $ref: '#/components/schemas/RallyStart' }
+            smash: { $ref: '#/components/schemas/RallyStart' }
+            championship: { $ref: '#/components/schemas/RallyStart' }
+            golden: { $ref: '#/components/schemas/RallyStart' }
+        top: { type: integer, minimum: 10, multipleOf: 10, description: "The Golden Rally's prize: the round's win becomes this. Always `cap`." }
+        cap: { type: integer, minimum: 10, multipleOf: 10, description: "The limit on a round's total win, the normal spin and the Final together." }
+        costs:
+          type: object
+          description: 'What each mode but `base` (100) costs. A mode is offered only at play amounts where `bet * cost` is a multiple of 100 (see Games).'
+          required: [ante, bonus, smash, championship, golden]
+          properties:
+            ante: { type: integer, minimum: 1, maximum: 50000 }
+            bonus: { type: integer, minimum: 1, maximum: 50000 }
+            smash: { type: integer, minimum: 1, maximum: 50000 }
+            championship: { type: integer, minimum: 1, maximum: 50000 }
+            golden: { type: integer, minimum: 1, maximum: 50000 }
+    RallyStart:
+      type: object
+      description: "A bought mode's Final: its trigger's floodlights, its points, the ladder step its first serve carries and the returns on the scoreboard at the start of every serve."
+      required: [floodlights, points, value, returns]
+      properties:
+        floodlights: { type: integer, minimum: 1, maximum: 30, description: 'The floodlights its trigger lands, on the two boards.' }
+        points: { type: integer, minimum: 1, description: 'The points the Final starts with.' }
+        value: { type: integer, minimum: 0, description: "The ladder step the Final's first serve carries." }
+        returns: { type: integer, minimum: 0, description: 'The returns on the scoreboard at the start of every serve; below `golden`.' }
+    RallyScript:
+      type: object
+      description: |
+        One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
+        amount. Board 0 is the near side, board 1 the far side; cells are `reel * 3 + row` on a board of 5 reels by 3
+        rows, row 0 at the top; symbols are the ids of the display model's `symbols`. Every round has a normal spin: in a
+        `base` or `ante` round the spin played, with its rallies, in a bought round (`bonus`, `smash`, `championship`,
+        `golden`) its trigger, which wins nothing. The Final follows when the spin landed `trigger.floodlights[0]`
+        floodlights or more, or at once in a bought round, unless the round has ended. `win` is `spinWin + finalWin`,
+        except on the Golden Rally, where it is `top`.
+      required: [mode, spin, final, win, spinWin, finalWin, end, golden, capped]
+      properties:
+        mode: { $ref: '#/components/schemas/RallyMode' }
+        spin:
+          $ref: '#/components/schemas/RallySpin'
+          description: "The normal spin; in a bought round its trigger: two boards with the mode's floodlights, no ball and no win."
+        final:
+          description: 'The Final; `null` when it did not start.'
+          oneOf:
+            - $ref: '#/components/schemas/RallyFinal'
+            - { type: 'null' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: '`spinWin + finalWin`, at most `cap`; `top` on the Golden Rally instead.' }
+        spinWin: { type: integer, minimum: 0, multipleOf: 10, description: "What the normal spin won, its boards and its rallies, held to `cap`; 0 for a bought round. The Golden Rally's prize is not in it." }
+        finalWin: { type: integer, minimum: 0, multipleOf: 10, description: "What the Final won, held to what was left under `cap`; 0 when it did not start. The Golden Rally's prize is not in it." }
+        end:
+          type: string
+          enum: [spin, final, golden, capped]
+          description: 'How the round ended: `spin` after the normal spin, `final` when the Final played its last point, `golden` on the Golden Rally, `capped` at the cap.'
+        golden: { type: boolean, description: 'A rally reached `golden` returns: the round won `top`; `capped` is false.' }
+        capped: { type: boolean, description: "A win brought the round to `cap`, also on a shot that was the `golden`-th return; `golden` is false then." }
+    RallySpin:
+      type: object
+      description: The normal spin, or a bought round's trigger, and the rallies it started.
+      required: [boards, wins, rallies, floodlights, win]
+      properties:
+        boards:
+          type: array
+          description: 'The two boards as they landed, near (0) then far (1), each its 15 symbols in cell order, a ball placed where it landed.'
+          minItems: 2
+          maxItems: 2
+          items: { $ref: '#/components/schemas/RallyBoard' }
+        wins:
+          type: array
+          description: "Both boards' wins with the ball at value 1, board 0's first."
+          items: { $ref: '#/components/schemas/RallyWin' }
+        rallies:
+          type: array
+          description: "The rallies it started: one from each board whose ball a win passed through, the near board's first."
+          maxItems: 2
+          items: { $ref: '#/components/schemas/RallyExchange' }
+        floodlights: { type: integer, minimum: 0, maximum: 30, description: 'The floodlights on the two boards.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "What the spin won, its boards and its rallies, held to `cap`; 0 for a trigger." }
+    RallyWin:
+      type: object
+      description: "One symbol's win on one board."
+      required: [board, symbol, reels, ways, through, value, cells, win]
+      properties:
+        board: { type: integer, minimum: 0, maximum: 1 }
+        symbol: { type: integer, minimum: 0, maximum: 9, description: 'The paying symbol.' }
+        reels: { type: integer, minimum: 3, maximum: 5, description: 'The reels of its run, from the first.' }
+        ways: { type: integer, minimum: 1, maximum: 243, description: "The product of the run's reels' counts of that symbol and the ball." }
+        through: { type: integer, minimum: 0, maximum: 81, description: "The ways through the ball's cell; 0 when the ball is not in the run." }
+        value: { type: integer, minimum: 1, description: "The ball's value on this board: 1 on a normal spin's boards and on a point's far board." }
+        cells:
+          type: array
+          description: 'The cells of its run that hold the symbol or the ball, in cell order.'
+          minItems: 3
+          maxItems: 15
+          items: { $ref: '#/components/schemas/RallyCell' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "`pays[symbol][reels - 3] * (ways - through + through * value)`, in full: where the round reaches `cap`, the spin's, the shot's or the point's `win` is held, not this." }
+    RallyExchange:
+      type: object
+      description: One rally, shot by shot.
+      required: [from, step, returns, shots, golden, win]
+      properties:
+        from: { type: integer, minimum: 0, maximum: 1, description: 'The board the ball was hit from.' }
+        step: { type: integer, minimum: 0, description: 'The ladder step of its first shot.' }
+        returns: { type: integer, minimum: 0, description: "The returns on the scoreboard when it started: 0 in a normal spin, the start's in the Final." }
+        shots:
+          type: array
+          description: "Every shot in order. The last has no win through the ball, or is the Golden Rally's, or reached the cap. None when a point's far board alone reached the cap: no ball is served."
+          items: { $ref: '#/components/schemas/RallyShot' }
+        golden: { type: boolean, description: 'Its last shot was the `golden`-th return: the Golden Rally.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: 'What its shots won, held to what was left under `cap`.' }
+    RallyShot:
+      type: object
+      description: 'One shot: the ball lands on a cell of a board and the board re-spins around it.'
+      required: [board, cell, value, symbols, wins, returned, win]
+      properties:
+        board: { type: integer, minimum: 0, maximum: 1, description: 'The board the ball landed on.' }
+        cell: { $ref: '#/components/schemas/RallyCell' }
+        value: { type: integer, minimum: 1, description: "The ball's value, `ladder[step]` (held at the last step)." }
+        symbols:
+          $ref: '#/components/schemas/RallyBoard'
+          description: 'The board after its re-spin, the ball (10) at `cell`.'
+        wins:
+          type: array
+          description: "The board's wins, the ball at `value`."
+          items: { $ref: '#/components/schemas/RallyWin' }
+        returned: { type: boolean, description: 'A win passed through the ball: a return, and the ball goes back over the net one step up unless the rally ends here.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: 'What its wins won, held to what was left under `cap`.' }
+    RallyFinal:
+      type: object
+      description: The Final, point by point.
+      required: [start, points, added, plays, step, win]
+      properties:
+        start: { type: string, enum: [triggered, bonus, smash, championship, golden], description: '`triggered` from floodlights in a normal spin, or the bought mode.' }
+        points: { type: integer, minimum: 1, description: 'The points it started with.' }
+        added: { type: integer, minimum: 0, description: 'The points retriggers added.' }
+        plays:
+          type: array
+          description: Every point it played, in order.
+          items: { $ref: '#/components/schemas/RallyPoint' }
+        step: { type: integer, minimum: 0, description: 'The ladder step it ended on.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "What its points won: the script's `finalWin`." }
+    RallyPoint:
+      type: object
+      description: 'One point of the Final: the far board lands and wins, then the ball is served onto the near board.'
+      required: [far, wins, floodlights, added, rally, win]
+      properties:
+        far:
+          $ref: '#/components/schemas/RallyBoard'
+          description: 'The far board (1) as it landed, no ball.'
+        wins:
+          type: array
+          description: "The far board's wins, at value 1."
+          items: { $ref: '#/components/schemas/RallyWin' }
+        floodlights: { type: integer, minimum: 0, maximum: 15, description: 'The floodlights on the far board.' }
+        added: { type: integer, minimum: 0, description: 'The points they added: `retrigger.points` at `retrigger.floodlights` or more, else 0.' }
+        rally:
+          $ref: '#/components/schemas/RallyExchange'
+          description: 'The serve from the far board onto the near one; no shots when the far board alone reached the cap.'
+        win: { type: integer, minimum: 0, multipleOf: 10, description: 'What the point won, its far board and its rally, held to what was left under `cap`.' }
+    RallyBoard:
+      type: array
+      description: 'One board: the symbol on every cell, in cell order.'
+      minItems: 15
+      maxItems: 15
+      items: { $ref: '#/components/schemas/RallySymbol' }
+    RallyCell:
+      type: integer
+      description: A cell of one board, `reel * 3 + row`.
+      minimum: 0
+      maximum: 14
+    RallyMode:
+      type: string
+      enum: [base, ante, bonus, smash, championship, golden]
+      description: 'A rally round''s mode, one of `RoundMode`: `base` a normal spin, `ante` the ball more often, `bonus`, `smash`, `championship` and `golden` the Final at once, each from its own start (`starts.<mode>`).'
+    RallySymbol:
+      type: integer
+      description: "A symbol, by its id in the display model's `symbols` (0-4 the lows, 5-9 the highs, 10 the ball, 11 the floodlight)."
+      minimum: 0
+      maximum: 11
 
     GaltonTables:
       type: object
