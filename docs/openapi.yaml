@@ -51,7 +51,7 @@ info:
       the stake limits apply to it, the win is a whole number of hundredths of the play amount (`script.win`) never
       above `cap`, and the wallet win's `amount` is `floor(bet * script.win / 100)`. `buy` in a canals game is
       `INVALID_REQUEST`, as are `torrent`, `canal` and `flood` in any other game and `bonus` in a game that is not a canals,
-      offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag or roll game.
+      offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag, roll or shove game.
 
       Canals: nothing carries from round to round. The board is 7 by 7. Five or more of one paying symbol touching
       side to side are a cluster; it pays by its size, clears, and the symbols above fall and new ones drop in, until
@@ -899,6 +899,64 @@ info:
       round at once, at the cap: the cluster or push that reaches it wins what was left, and any cluster after it in
       the same step wins 0.
 
+    - Shove (`hip-check`): the same play amount and `base` round, with five more modes instead of `buy`. `ante` is a
+      normal spin with Dolores about twice as often on both edges and tokens more often, costing `bet * costs.ante / 100`;
+      `chance` (Lucky Token) is one spin with a printed chance, `chance.wash` in 1,000,000, to start the Hot Wash, costing
+      `bet * costs.chance / 100`; `bonus` plays the Hot Wash and `boil` the Boil Wash at once, costing
+      `bet * costs.bonus / 100` and `bet * costs.boil / 100`; `hip` is the Hip Spin, costing `bet * costs.hip / 100` (with
+      Hip Check's costs 300, 3702, 18329, 28054 and 50000: 3x, 37.02x, 183.29x, 280.54x and 500x). Every mode but `base` is
+      offered only at play amounts where that cost is a whole number of minor units (`bet * costs.<mode>` a multiple of
+      100; with Hip Check's costs, `chance` and `boil` at multiples of 50 minor units and `bonus` at multiples of 100), so
+      that the debit is never rounded; a round in another mode at any other play amount is `INVALID_REQUEST`. The payout is rounded
+      down to a whole minor unit: `script.win` is a multiple of 10, so the payout is exact at play amounts that are
+      multiples of 10 and can be up to one minor unit lower at others. `costs` is in the game's display model
+      (`/game/open`), in hundredths of the play amount, and the same rules apply as for the games above: the wallet bet's
+      `amount` is the round's cost, the stake limits apply to it, the win is a whole number of hundredths of the play
+      amount (`script.win`) never above `cap`, and the wallet win's `amount` is `floor(bet * script.win / 100)`. `buy` in
+      a shove game is `INVALID_REQUEST`, as are `chance`, `boil` and `hip` in any other game. A play amount whose largest
+      possible win, `floor(bet * cap / 100)`, is above the largest amount a wallet call carries (2^53 - 1 minor units) is
+      `INVALID_REQUEST` in every mode, before anything is debited, and as a reward's `bet`. A free round is a `base`
+      round.
+
+      Shove: nothing carries from round to round: no lamp, light, wild or free spin is ever kept for the player; every
+      Hot Wash starts from its own lamps and with every light of its Full Load meter off. The board is 6 reels by 5 rows; a cell is `reel * 5 + row`, reel 0 on the left, row 0 at
+      the top. Symbols 0 to 4 are the lows, 5 to 8 the highs, 9 Dolores (she lands only on the first and the last reel),
+      10 the wild (never drawn: Dolores after a hip check) and 11 the token (the scatter).
+      1. A spin lands 30 cells; its tokens count as they landed, before anything moves. Then every row with Dolores on
+         an edge reel is hip-checked, from row 0 down. With lamps (in the Hot Wash and the Hip Spin), the row's lamp is
+         bumped first: an unlit lamp (0) lights at 2, a lit one adds 1; the wild a `right` or `left` leaves carries the
+         lamp, or 1 without lamps.
+         - Dolores on the first reel only (`right`): the row slides one cell right, the last reel's symbol drops into the
+           basket, Dolores stands on the second reel as the wild, and the first reel takes a refill, a paying symbol
+           (never Dolores or a token), so a hip check never chains.
+         - Dolores on the last reel only (`left`): the mirror; the wild on the fifth reel, the refill on the last.
+         - Dolores on both (`squeeze`): all six cells of the row turn wild at x1, whatever the lamp (which still
+           climbs).
+      2. All five rows squeezed in one spin, or in the Hot Wash the free spin that turns on the fifth light of the Full
+         Load meter (rule 5), is the Full Load: every cell turns wild at its row's lamp (1 without lamps), the round's
+         win becomes `top` and it ends at once; that spin pays no ways. `top` is always `cap`.
+      3. Ways, for each paying symbol in order: the run is the reels from the first in a row holding the symbol or a
+         wild; 3 to 6 reels win `pays[symbol][reels - 3]` times the sum over every way of the run of the wild values on
+         it, a way with no wild counting 1 (wild values on one way add).
+      4. A normal spin (`base`, `ante`) is played without lamps. Its tokens start the Hot Wash at the highest start whose
+         `tokens` it reaches: `starts.hot` (the Hot Wash, lamps off), `starts.boil` (the Boil Wash) or `starts.tumble`
+         (the Tumble Dry, the hidden top bonus), each with its spins and every lamp at its `lamp`.
+      5. The Hot Wash: each free spin lands 30 cells and is played with the lamps, which only climb and carry from free
+         spin to free spin. `retrigger.tokens` or more in a free spin add `retrigger.spins` spins (the Hot Wash plays at
+         most a limit kept on the server). The Full Load meter: every row has a light, all off when the Hot Wash starts;
+         the first squeeze of a row in a free spin turns its light on to the Hot Wash's end (a squeeze of a row whose
+         light is on changes nothing on it). A light adds nothing to its row, which lands and plays as any other; the
+         free spin that turns on the fifth is the Full Load.
+      6. `chance` is one spin: with the printed chance it is the Hot Wash's trigger and the Hot Wash, as `bonus` plays
+         them; otherwise a `base` spin with fewer tokens than `starts.hot.tokens`. A bought wash (`bonus`, `boil`) and a
+         Lucky Token that wins open on their trigger: a `base` landing with exactly the start's tokens, no Dolores and no
+         winning way, so it pays nothing. Each start draws its boards by its own weights, kept on the server.
+      7. `hip` (the Hip Spin) is one spin: each row's lamp is drawn from `hip.lamps`, Dolores stands on the first reel of
+         every row, and the spin is played with those lamps. Dolores landing on the last reel squeezes her row; no token
+         lands, so it starts no Hot Wash.
+      A round never wins more than `cap`: the symbol whose ways bring the round's total there (the first spin's and the
+      Hot Wash's together) wins what was left, any symbol after it in that spin wins 0, and the round ends at once.
+
     - Quincunx (`galton-99`, family galton): a ball-drop original on a Galton board. A round is one step: the player picks a `bet`, a number of `rows`
       (8 to 16) and a `risk` (`low`, `medium` or `high`), and a ball drops down the board. Its path is drawn with the
       round: at each row it goes left or right, and the slot it lands in (the number of right steps, 0 to `rows`)
@@ -959,8 +1017,8 @@ info:
     precision, the games, the number of rounds, the bet of each round and an expiry. The operator chooses the
     `reward_id`; it is unique per operator, and creating the same reward again is safe (see Idempotency).
     - The bet must be a valid stake for every game of the reward, in `GET /v1/games` terms: within the currency's
-      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag or roll game, one of its `bets` (for a scratch game, a price on its list); in a
-      climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag or roll game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
+      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll or shove game, one of its `bets` (for a scratch game, a price on its list); in a
+      climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll or shove game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
       when the reward is created; a later change to them does not affect a reward that exists.
     - The player plays the rounds in any of the reward's games, in a session of that player, currency and precision,
       until `expires_at`. `/game/open` lists the session's usable rewards and the game client plays one free round by
@@ -1069,6 +1127,11 @@ info:
       about 0.3 KiB. Over 200,000 base and ante rounds and 30,000 of each bought mode, script included: a base or ante
       round 0.8 KiB on average (99% under 1.8 and 2.1 KiB), a bought round 12 to 20 KiB (99% under 18, 25 and 28 KiB);
       the largest seen about 35 KiB.
+    - A shove `/game/round` response is bounded by the game's own limits: a first spin and at most 100 free spins, each
+      with two 30-cell boards and their values, at most five hip checks and nine wins, so under 256 KiB even on the
+      largest possible round. Over 100,000 rounds of base, ante, chance and hip and 20,000 of each bought mode, script
+      included: a base, ante or hip round 0.5 to 1 KiB on average (99% under 0.8, 1.4 and 1.7 KiB), a round with the
+      Hot Wash about 7 to 8.5 KiB (99% of bought rounds under 11 and 13 KiB); the largest seen about 22 KiB.
     - A frames `/game/round` response is bounded: at most 1 base trigger spin, 2 base carry spins and 12 League Game spins
       (10 frames plus 2 Frame-10 fill rolls), each with a 20-cell board and at most 20 line wins, so under 16 KiB even on the
       largest possible round; a typical base round is under 0.5 KiB and a League Game round about 4 to 7 KiB.
@@ -1441,6 +1504,11 @@ paths:
         each snowman built and the multiplier it sets, Snow Day starting from carrots or at once, spins added, the Giant
         Snowman, the cap reached) and how to replay it, as for a folds round. Fun rounds are not recorded and are never
         found.
+        A shove round has `shove` instead: its mode, play amount, the amount debited and the win split between the
+        round's first spin and the Hot Wash. Its page shows the same, the round's key moments (the Hip Spin's lamps, each
+        hip check and squeeze with the wild it left, the Hot Wash starting from tokens, from Lucky Token or at once, each
+        light a squeeze turns on on the Full Load meter and how many are on, spins added, the Full Load, the cap reached)
+        and how to replay it, as for a folds round. Fun rounds are not recorded and are never found.
         A free round (see Free rounds) has `reward_id`, no bet transaction, only its win, and a `cost` of 0.
       parameters:
         - name: X-Operator-Id
@@ -1827,6 +1895,20 @@ paths:
                       bet: 100
                       cost: 100
                       win_x100: {snow_day: 3880, spin: 0}
+                shove:
+                  value:
+                    round_id: e4a17c3d-5b9f-4e02-8d6a-0c3f7b2e9a14
+                    game_id: hip-check
+                    round_url: 'https://play.polarkast.example/rounds/rt_7c2a5e9f1b4d8063a5e2c9f7b1d4a806'
+                    expires_at: '2026-01-15T10:15:00.000Z'
+                    transactions:
+                      - { transaction_id: 6a3e9c14-0b7d-4f52-a8e1-2d5c9f0b7a36, kind: bet, amount: 100, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: c9f1b7d2-4e8a-4630-9b5c-1a7e3d0f6c82, kind: win, amount: 5950, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
+                    shove:
+                      mode: base
+                      bet: 100
+                      cost: 100
+                      win_x100: {spin: 0, wash: 5950}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1842,7 +1924,7 @@ paths:
         Lists every game Polarkast offers that has an RTP, whether or not it is enabled for this operator, ordered by
         `game_id`. Each RTP variant of a game is its own `game_id` with its own `rtp`. The RTP comes from the game's
         math, the same source its certification uses: a weighted game's from its outcome table, a hold-and-win,
-        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag or roll game's from the verified simulation of each mode, a galton game's from its
+        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll or shove game's from the verified simulation of each mode, a galton game's from its
         multiplier tables, the same for every table. A game without an RTP is not listed.
         `enabled` says whether this operator can launch the game now. `stakes` has one entry per currency enabled for
         the operator, with the limits `/v1/launch` and `/game/round` apply; a reward's `bet` must be valid in them (see
@@ -2093,11 +2175,11 @@ paths:
         and the currency's `currency_symbol` when Polarkast has configured one.
         A galton game carries its display model (`game`, with the multiplier tables) and the operator's `stake_limits`, but
         no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
-        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag or roll game it also carries what the client needs to draw the game without its
+        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll or shove game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits.
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
-        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, needle, lift, tower, rally, bag or roll round in any mode but `base` (and an offers `rare` round) only where
+        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, needle, lift, tower, rally, bag, roll or shove round in any mode but `base` (and an offers `rare` round) only where
         its cost is a whole number of minor units (see Games).
         A session launched with `base_only: true` carries `base_only: true` and offers `base` rounds only: no other mode
         is possible in it (see Games).
@@ -2933,6 +3015,35 @@ paths:
                     server_seed_commitment: 4f0c7a9e1d3b5a6c8e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d
                     client_seed: polarkast
                     next_nonce: 0
+                shove:
+                  value:
+                    game_session_id: 2e7c4a91-8f3b-4d06-b5a2-6c1e9d4f7b30
+                    player_id: player-42
+                    game_id: hip-check
+                    currency: EUR
+                    precision: 2
+                    balance: 10000000
+                    currency_symbol: '€'
+                    game:
+                      id: "hip-check"
+                      version: 1
+                      kind: "shove"
+                      name: "Hip Check"
+                      symbols: [{"id": 0, "key": "sock", "name": "Red sock"}, {"id": 1, "key": "peg", "name": "Clothes peg"}, {"id": 2, "key": "bottle", "name": "Detergent bottle"}, {"id": 3, "key": "soap", "name": "Soap bar"}, {"id": 4, "key": "shirt", "name": "Orange shirt"}, {"id": 5, "key": "walrus", "name": "Walrus"}, {"id": 6, "key": "flamingo", "name": "Flamingo"}, {"id": 7, "key": "tortoise", "name": "Tortoise"}, {"id": 8, "key": "crocodile", "name": "Crocodile"}, {"id": 9, "key": "dolores", "name": "Dolores"}, {"id": 10, "key": "wild", "name": "Wild"}, {"id": 11, "key": "token", "name": "Token"}]
+                      pays: [[10, 10, 10, 10], [10, 10, 10, 10], [10, 10, 10, 10], [10, 10, 10, 10], [10, 10, 10, 10], [10, 10, 20, 20], [10, 20, 20, 30], [20, 20, 30, 30], [20, 30, 30, 40]]
+                      starts: {"boil": {"lamp": 3, "spins": 12, "tokens": 4}, "hot": {"lamp": 0, "spins": 10, "tokens": 3}, "tumble": {"lamp": 5, "spins": 15, "tokens": 5}}
+                      retrigger: {"spins": 5, "tokens": 3}
+                      chance: {"wash": 200000}
+                      hip: {"lamps": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}
+                      top: 2500000
+                      cap: 2500000
+                      costs: {"ante": 300, "boil": 28054, "bonus": 18329, "chance": 3702, "hip": 50000}
+                    bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
+                    bet: 100
+                    stake_limits: { min: 10, max: 1000000 }
+                    server_seed_commitment: 9b4e1c7a2d8f5b3e0a6c9d2f7b4e1a8c5d0f3b6e9a2c7d4f1b8e5a0c3d6f9b2e
+                    client_seed: polarkast
+                    next_nonce: 0
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/InvalidSession' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -3135,6 +3246,14 @@ paths:
         column by column, then Snow Day free spin by free spin, each push with the yard it rolled into and the snowman it
         built, then the win split (`spinWin`, `snowDayWin`), how the round ended and whether it reached the Giant
         Snowman or the cap. `force_outcome` is not available (`INVALID_REQUEST`).
+        Shove games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is `base`
+        (the default), `ante`, `chance`, `bonus`, `boil` or `hip` (the last five only at play amounts where the cost is a
+        whole number of minor units, otherwise `INVALID_REQUEST`); the wallet bet is the round's `cost` (see Games), and
+        the stake limits apply to it. Nothing is kept between rounds. The response carries the round's `script`: the
+        first spin (a normal spin, Lucky Token's spin, a bought round's trigger or the Hip Spin) with its board as it
+        landed, its hip checks, the board after them with each wild's value, and its wins, then the Hot Wash free spin by
+        free spin with the lamps and the Full Load meter's lights before each and the lights it turns on, then the win
+        split (`spinWin`, `washWin`), how the round ended and whether it reached the Full Load or the cap. `force_outcome` is not available (`INVALID_REQUEST`).
         Galton games: `bet` is any positive amount within the stake limits, `rows` is an integer from 8 to
         16 and `risk` is `low`, `medium` or `high`; all three are required. A bet whose largest possible
         payout, `bet * 100000 / 100` rounded up, is above 2^53-1, a `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
@@ -3142,13 +3261,13 @@ paths:
         or `risk` is `TRANSACTION_MISMATCH`. The wallet bet is `bet`, the stake limits apply to it, and the round is
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
         `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
-        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag or roll game, `starfall`,
+        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll or shove game, `starfall`,
         `bright` or `totality` outside starbind games, `charged` or `singularity` outside folds games, `deep`
         outside folds, ice, lift and bag games, `wall`, `storm`, `balcony` or `lastflight` outside climb games, `counter` or `brink`
         outside lean games, `rich` or `loaded` outside merge games, `war` or `prime` outside auction games, `sun` outside
         court games, `thin` or `claws` outside ice games, `fuses` or `half` outside rivals games, and `hotlane`, `strikeroll`,
         `prolane`, `turkey` or `frontfour` outside frames games, `silver` or `gold` outside scratch games, `loud` or
-        `heavy` outside rings games, `express`, `overtime` or `lastlap` outside lane games, `wide` or `chase` outside herd games, `ignition`, `run` or `mach` outside needle games, `megawatt` outside lift games, `magnum` outside tower games, `smash`, `championship` or `golden` outside rally games, `super` outside bag games, and `headstart` or `giant` outside roll games are `INVALID_REQUEST`.
+        `heavy` outside rings games, `express`, `overtime` or `lastlap` outside lane games, `wide` or `chase` outside herd games, `ignition`, `run` or `mach` outside needle games, `megawatt` outside lift games, `magnum` outside tower games, `smash`, `championship` or `golden` outside rally games, `super` outside bag games, `headstart` or `giant` outside roll games, and `chance`, `boil` or `hip` outside shove games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
         rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -3192,6 +3311,7 @@ paths:
               rally_golden: { value: { game_session_id: 6c2e9a41-8d3f-4b70-a5e1-2f9d7c4b8a36, request_id: r25, bet: 100, mode: golden } }
               bag_super: { value: { game_session_id: 4d9b2e71-6a3c-4f58-b1e0-7c5a8d2f9e36, request_id: r26, bet: 100, mode: super } }
               roll_headstart: { value: { game_session_id: 1e8f4c27-9a3d-4b60-b5e2-7c0d3f9a6e18, request_id: r26, bet: 100, mode: headstart } }
+              shove_hip: { value: { game_session_id: 2e7c4a91-8f3b-4d06-b5a2-6c1e9d4f7b30, request_id: r27, bet: 100, mode: hip } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -4558,6 +4678,166 @@ paths:
                     payout: 2500000
                     balance: 12490000
                     script: {"mode": "bonus", "spin": {"steps": [{"board": [4, 11, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 4, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 4, 0, 4, 0, 4, 11, 0, 4, 0, 4, 0, 4, 0, 4, 11, 0, 4], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "clusters": [], "pushes": [], "win": 0}], "carrots": 3, "win": 0}, "snowDay": {"start": "bonus", "spins": 10, "yard": [], "freeSpins": [{"steps": [{"board": [0, 10, 10, 10, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 9, 10, 9, 9, 9, 10, 10], "values": [0, 2500, 2500, 2500, 0, 0, 0, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 0, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 0, 2500, 0, 2500, 0, 0, 0, 2500, 2500], "clusters": [], "pushes": [{"from": 6, "row": 0, "columns": [{"column": 2, "size": 1, "cells": [12], "flakes": [12], "grew": 0}, {"column": 3, "size": 1, "cells": [18], "flakes": [18], "grew": 2}, {"column": 4, "size": 2, "cells": [24, 25], "flakes": [24, 25], "grew": 3}, {"column": 5, "size": 3, "cells": [30, 31, 32], "flakes": [30, 31, 32], "grew": 0}, {"column": 6, "size": 3, "cells": [36], "flakes": [36], "grew": 0}], "flakes": 8, "gathered": 20000, "size": 3, "multiplier": 1, "win": 60000, "yard": {"stack": [3], "built": null, "multiplier": 1}}, {"from": 37, "row": 1, "columns": [], "flakes": 0, "gathered": 0, "size": 1, "multiplier": 1, "win": 0, "yard": {"stack": [3, 1], "built": null, "multiplier": 1}}, {"from": 14, "row": 2, "columns": [{"column": 3, "size": 1, "cells": [20], "flakes": [20], "grew": 0}, {"column": 4, "size": 1, "cells": [26], "flakes": [26], "grew": 2}, {"column": 5, "size": 2, "cells": [], "flakes": [], "grew": 0}, {"column": 6, "size": 2, "cells": [], "flakes": [], "grew": 0}], "flakes": 2, "gathered": 5000, "size": 2, "multiplier": 1, "win": 10000, "yard": {"stack": [], "built": {"balls": [3, 1, 2], "value": 6, "giant": false}, "multiplier": 7}}, {"from": 38, "row": 2, "columns": [], "flakes": 0, "gathered": 0, "size": 1, "multiplier": 7, "win": 0, "yard": {"stack": [1], "built": null, "multiplier": 7}}, {"from": 33, "row": 3, "columns": [{"column": 6, "size": 1, "cells": [], "flakes": [], "grew": 0}], "flakes": 0, "gathered": 0, "size": 1, "multiplier": 7, "win": 0, "yard": {"stack": [1, 1], "built": null, "multiplier": 7}}, {"from": 39, "row": 3, "columns": [], "flakes": 0, "gathered": 0, "size": 1, "multiplier": 7, "win": 0, "yard": {"stack": [], "built": {"balls": [1, 1, 1], "value": 3, "giant": false}, "multiplier": 10}}, {"from": 4, "row": 4, "columns": [{"column": 1, "size": 1, "cells": [10], "flakes": [10], "grew": 0}, {"column": 2, "size": 1, "cells": [16], "flakes": [16], "grew": 2}, {"column": 3, "size": 2, "cells": [22, 23], "flakes": [22, 23], "grew": 3}, {"column": 4, "size": 3, "cells": [27, 28, 29], "flakes": [27, 28, 29], "grew": 0}, {"column": 5, "size": 3, "cells": [34], "flakes": [34], "grew": 0}, {"column": 6, "size": 3, "cells": [40, 41], "flakes": [40, 41], "grew": 0}], "flakes": 10, "gathered": 25000, "size": 3, "multiplier": 10, "win": 750000, "yard": {"stack": [3], "built": null, "multiplier": 10}}, {"from": 5, "row": 5, "columns": [{"column": 1, "size": 1, "cells": [11], "flakes": [11], "grew": 0}, {"column": 2, "size": 1, "cells": [17], "flakes": [17], "grew": 2}, {"column": 3, "size": 2, "cells": [], "flakes": [], "grew": 0}, {"column": 4, "size": 2, "cells": [], "flakes": [], "grew": 0}, {"column": 5, "size": 2, "cells": [], "flakes": [], "grew": 0}, {"column": 6, "size": 2, "cells": [], "flakes": [], "grew": 0}], "flakes": 2, "gathered": 5000, "size": 2, "multiplier": 10, "win": 100000, "yard": {"stack": [3, 2], "built": null, "multiplier": 10}}, {"from": 35, "row": 5, "columns": [{"column": 6, "size": 1, "cells": [], "flakes": [], "grew": 0}], "flakes": 0, "gathered": 0, "size": 1, "multiplier": 10, "win": 0, "yard": {"stack": [], "built": {"balls": [3, 2, 1], "value": 6, "giant": false}, "multiplier": 16}}], "win": 920000}, {"board": [10, 10, 0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "values": [2500, 2500, 0, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 0, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 0, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 0, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500], "clusters": [], "pushes": [{"from": 12, "row": 0, "columns": [{"column": 3, "size": 1, "cells": [18], "flakes": [18], "grew": 0}, {"column": 4, "size": 1, "cells": [24], "flakes": [24], "grew": 2}, {"column": 5, "size": 2, "cells": [30, 31], "flakes": [30, 31], "grew": 3}, {"column": 6, "size": 3, "cells": [36, 37, 38], "flakes": [36, 37, 38], "grew": 0}], "flakes": 7, "gathered": 17500, "size": 3, "multiplier": 16, "win": 840000, "yard": {"stack": [3], "built": null, "multiplier": 16}}, {"from": 20, "row": 2, "columns": [{"column": 4, "size": 1, "cells": [26], "flakes": [26], "grew": 0}, {"column": 5, "size": 1, "cells": [32], "flakes": [32], "grew": 2}, {"column": 6, "size": 2, "cells": [39], "flakes": [39], "grew": 0}], "flakes": 3, "gathered": 7500, "size": 2, "multiplier": 16, "win": 240000, "yard": {"stack": [3, 2], "built": null, "multiplier": 16}}, {"from": 28, "row": 4, "columns": [{"column": 5, "size": 1, "cells": [34], "flakes": [34], "grew": 0}, {"column": 6, "size": 1, "cells": [40], "flakes": [40], "grew": 2}], "flakes": 2, "gathered": 5000, "size": 2, "multiplier": 16, "win": 160000, "yard": {"stack": [], "built": {"balls": [3, 2, 2], "value": 7, "giant": false}, "multiplier": 23}}], "win": 1240000}, {"board": [10, 10, 0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10, 9, 10, 10, 10, 10, 9, 10, 10, 10, 9, 10], "values": [2500, 2500, 0, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 0, 2500, 2500, 2500, 2500, 0, 2500, 2500, 2500, 2500, 0, 2500, 2500, 2500, 0, 2500], "clusters": [], "pushes": [{"from": 36, "row": 0, "columns": [], "flakes": 0, "gathered": 0, "size": 1, "multiplier": 23, "win": 0, "yard": {"stack": [1], "built": null, "multiplier": 23}}, {"from": 31, "row": 1, "columns": [{"column": 6, "size": 1, "cells": [37], "flakes": [37], "grew": 0}], "flakes": 1, "gathered": 2500, "size": 1, "multiplier": 23, "win": 57500, "yard": {"stack": [1, 1], "built": null, "multiplier": 23}}, {"from": 26, "row": 2, "columns": [{"column": 5, "size": 1, "cells": [32], "flakes": [32], "grew": 0}, {"column": 6, "size": 1, "cells": [38], "flakes": [38], "grew": 2}], "flakes": 2, "gathered": 5000, "size": 2, "multiplier": 23, "win": 230000, "yard": {"stack": [], "built": {"balls": [1, 1, 2], "value": 4, "giant": false}, "multiplier": 27}}, {"from": 40, "row": 4, "columns": [], "flakes": 0, "gathered": 0, "size": 1, "multiplier": 27, "win": 0, "yard": {"stack": [1], "built": null, "multiplier": 27}}], "win": 287500}, {"board": [10, 10, 0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10], "values": [2500, 2500, 0, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 0, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 2500, 0, 2500, 2500, 2500, 2500], "clusters": [], "pushes": [{"from": 24, "row": 0, "columns": [{"column": 5, "size": 1, "cells": [30], "flakes": [30], "grew": 0}, {"column": 6, "size": 1, "cells": [36], "flakes": [36], "grew": 2}], "flakes": 2, "gathered": 5000, "size": 2, "multiplier": 27, "win": 52500, "yard": null}], "win": 52500}], "carrots": 0, "added": 0, "multiplier": 27, "win": 2500000}], "added": 0, "snowmen": [{"balls": [3, 1, 2], "value": 6, "giant": false}, {"balls": [1, 1, 1], "value": 3, "giant": false}, {"balls": [3, 2, 1], "value": 6, "giant": false}, {"balls": [3, 2, 2], "value": 7, "giant": false}, {"balls": [1, 1, 2], "value": 4, "giant": false}], "multiplier": 27, "win": 2500000}, "win": 2500000, "spinWin": 0, "snowDayWin": 2500000, "end": "capped", "giant": false, "capped": true}
+                shove:
+                  summary: "A normal spin that wins nothing: no Dolores on an edge and no way of three"
+                  value:
+                    round_id: 3c8e1a57-9d2f-4b60-a4e7-1f5c0b8d2e93
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 0
+                    balance: 9999900
+                    script: {"mode": "base", "spin": {"board": [8, 6, 0, 3, 3, 1, 7, 1, 1, 2, 4, 6, 2, 5, 2, 3, 0, 6, 0, 1, 2, 7, 4, 1, 7, 5, 5, 2, 0, 8], "lamps": null, "meter": [], "lit": [], "shoves": [], "after": [8, 6, 0, 3, 3, 1, 7, 1, 1, 2, 4, 6, 2, 5, 2, 3, 0, 6, 0, 1, 2, 7, 4, 1, 7, 5, 5, 2, 0, 8], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 0, "fullLoad": false, "added": 0, "win": 0}, "wash": null, "win": 0, "spinWin": 0, "washWin": 0, "end": "spin", "fullLoad": false, "capped": false}
+                shove_ways:
+                  summary: "A normal spin whose ways win, with no hip check"
+                  value:
+                    round_id: 8f2d6b14-3e7a-4c95-b0d1-6a9e2c5f7b38
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 30
+                    balance: 9999930
+                    script: {"mode": "base", "spin": {"board": [3, 6, 2, 6, 0, 2, 0, 1, 7, 4, 1, 2, 5, 0, 5, 3, 0, 0, 4, 5, 2, 1, 5, 4, 6, 8, 8, 3, 2, 5], "lamps": null, "meter": [], "lit": [], "shoves": [], "after": [3, 6, 2, 6, 0, 2, 0, 1, 7, 4, 1, 2, 5, 0, 5, 3, 0, 0, 4, 5, 2, 1, 5, 4, 6, 8, 8, 3, 2, 5], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 4, "ways": 2, "mult": 2, "cells": [4, 6, 13, 16, 17], "win": 20}, {"symbol": 2, "reels": 3, "ways": 1, "mult": 1, "cells": [2, 5, 11], "win": 10}], "tokens": 0, "fullLoad": false, "added": 0, "win": 30}, "wash": null, "win": 30, "spinWin": 30, "washWin": 0, "end": "spin", "fullLoad": false, "capped": false}
+                shove_hip_check:
+                  summary: "Dolores on reel 1 hip-checks her row: it slides one cell right, reel 6's symbol drops into the basket, a refill lands on reel 1 and she stands on reel 2 as a wild that joins a win"
+                  value:
+                    round_id: 1a7c4e92-6b0d-4f38-9e25-3d8b1f6a0c47
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 20
+                    balance: 9999920
+                    script: {"mode": "base", "spin": {"board": [9, 1, 0, 0, 8, 7, 4, 4, 7, 1, 5, 2, 8, 2, 2, 3, 3, 3, 6, 7, 1, 1, 1, 4, 7, 8, 5, 2, 5, 1], "lamps": null, "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 8, "refill": 0, "lamp": 0, "value": 1}], "after": [0, 1, 0, 0, 8, 10, 4, 4, 7, 1, 7, 2, 8, 2, 2, 5, 3, 3, 6, 7, 3, 1, 1, 4, 7, 1, 5, 2, 5, 1], "values": [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 8, "reels": 3, "ways": 1, "mult": 1, "cells": [4, 5, 12], "win": 20}], "tokens": 0, "fullLoad": false, "added": 0, "win": 20}, "wash": null, "win": 20, "spinWin": 20, "washWin": 0, "end": "spin", "fullLoad": false, "capped": false}
+                shove_left:
+                  summary: "Dolores on reel 6 hip-checks her row the other way: the wild stands on reel 5"
+                  value:
+                    round_id: c5e09b3a-2f71-4d86-8a4c-9b0e7d1f3a62
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 10
+                    balance: 9999910
+                    script: {"mode": "base", "spin": {"board": [6, 0, 6, 3, 3, 7, 1, 0, 7, 7, 8, 8, 2, 2, 2, 6, 6, 4, 6, 0, 1, 7, 7, 6, 7, 8, 5, 0, 8, 9], "lamps": null, "meter": [], "lit": [], "shoves": [{"row": 4, "kind": "left", "dropped": 3, "refill": 5, "lamp": 0, "value": 1}], "after": [6, 0, 6, 3, 7, 7, 1, 0, 7, 2, 8, 8, 2, 2, 0, 6, 6, 4, 6, 7, 1, 7, 7, 6, 10, 8, 5, 0, 8, 5], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 1, "mult": 1, "cells": [1, 7, 14], "win": 10}], "tokens": 0, "fullLoad": false, "added": 0, "win": 10}, "wash": null, "win": 10, "spinWin": 10, "washWin": 0, "end": "spin", "fullLoad": false, "capped": false}
+                shove_squeeze:
+                  summary: "Dolores on both ends of a row: the squeeze turns all six of its cells wild at x1"
+                  value:
+                    round_id: 6d2b8f01-7c4e-4a93-b5d0-2e1f9a7c3b85
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 4610
+                    balance: 10004510
+                    script: {"mode": "base", "spin": {"board": [9, 0, 3, 3, 0, 7, 1, 6, 1, 1, 0, 5, 5, 8, 5, 0, 0, 3, 6, 3, 1, 1, 7, 1, 7, 9, 8, 5, 8, 0], "lamps": null, "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 0, "value": 1}], "after": [10, 0, 3, 3, 0, 10, 1, 6, 1, 1, 10, 5, 5, 8, 5, 10, 0, 3, 6, 3, 10, 1, 7, 1, 7, 10, 8, 5, 8, 0], "values": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 12, "mult": 52, "cells": [0, 1, 4, 5, 10, 15, 16, 20, 25, 29], "win": 520}, {"symbol": 1, "reels": 6, "ways": 12, "mult": 55, "cells": [0, 5, 6, 8, 9, 10, 15, 20, 21, 23, 25], "win": 550}, {"symbol": 2, "reels": 6, "ways": 1, "mult": 6, "cells": [0, 5, 10, 15, 20, 25], "win": 60}, {"symbol": 3, "reels": 6, "ways": 9, "mult": 42, "cells": [0, 2, 3, 5, 10, 15, 17, 19, 20, 25], "win": 420}, {"symbol": 4, "reels": 6, "ways": 1, "mult": 6, "cells": [0, 5, 10, 15, 20, 25], "win": 60}, {"symbol": 5, "reels": 6, "ways": 8, "mult": 38, "cells": [0, 5, 10, 11, 12, 14, 15, 20, 25, 27], "win": 760}, {"symbol": 6, "reels": 6, "ways": 4, "mult": 20, "cells": [0, 5, 7, 10, 15, 18, 20, 25], "win": 600}, {"symbol": 7, "reels": 6, "ways": 3, "mult": 16, "cells": [0, 5, 10, 15, 20, 22, 24, 25], "win": 480}, {"symbol": 8, "reels": 6, "ways": 6, "mult": 29, "cells": [0, 5, 10, 13, 15, 20, 25, 26, 28], "win": 1160}], "tokens": 0, "fullLoad": false, "added": 0, "win": 4610}, "wash": null, "win": 4610, "spinWin": 4610, "washWin": 0, "end": "spin", "fullLoad": false, "capped": false}
+                shove_wash:
+                  summary: "3 tokens in a normal spin start the Hot Wash: a row's first hip check lights its lamp at x2, every later one adds 1, and the lamps carry from spin to spin"
+                  value:
+                    round_id: e4a17c3d-5b9f-4e02-8d6a-0c3f7b2e9a14
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 5950
+                    balance: 10005850
+                    script: {"mode": "base", "spin": {"board": [1, 3, 8, 1, 6, 1, 1, 4, 6, 11, 8, 5, 11, 0, 0, 3, 1, 6, 3, 3, 4, 6, 4, 11, 8, 0, 3, 2, 5, 7], "lamps": null, "meter": [], "lit": [], "shoves": [], "after": [1, 3, 8, 1, 6, 1, 1, 4, 6, 11, 8, 5, 11, 0, 0, 3, 1, 6, 3, 3, 4, 6, 4, 11, 8, 0, 3, 2, 5, 7], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 3, "fullLoad": false, "added": 0, "win": 0}, "wash": {"start": "hot", "tokens": 3, "spins": 10, "lamps": [0, 0, 0, 0, 0], "added": 0, "freeSpins": [{"board": [3, 7, 0, 3, 3, 6, 2, 4, 0, 0, 3, 7, 4, 0, 0, 0, 1, 5, 8, 4, 1, 1, 0, 1, 6, 3, 1, 1, 1, 0], "lamps": [0, 0, 0, 0, 0], "meter": [], "lit": [], "shoves": [], "after": [3, 7, 0, 3, 3, 6, 2, 4, 0, 0, 3, 7, 4, 0, 0, 0, 1, 5, 8, 4, 1, 1, 0, 1, 6, 3, 1, 1, 1, 0], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 4, "mult": 4, "cells": [2, 8, 9, 13, 14, 15, 22, 29], "win": 40}], "tokens": 0, "fullLoad": false, "added": 0, "win": 40}, {"board": [0, 1, 3, 0, 6, 1, 1, 5, 1, 0, 0, 0, 0, 4, 0, 0, 3, 2, 5, 5, 5, 1, 7, 1, 0, 1, 1, 2, 6, 3], "lamps": [0, 0, 0, 0, 0], "meter": [], "lit": [], "shoves": [], "after": [0, 1, 3, 0, 6, 1, 1, 5, 1, 0, 0, 0, 0, 4, 0, 0, 3, 2, 5, 5, 5, 1, 7, 1, 0, 1, 1, 2, 6, 3], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 5, "ways": 8, "mult": 8, "cells": [0, 3, 9, 10, 11, 12, 14, 15, 24], "win": 80}], "tokens": 0, "fullLoad": false, "added": 0, "win": 80}, {"board": [3, 0, 1, 4, 3, 1, 4, 11, 4, 5, 1, 8, 3, 0, 7, 0, 2, 4, 1, 2, 5, 8, 2, 2, 0, 1, 3, 0, 1, 4], "lamps": [0, 0, 0, 0, 0], "meter": [], "lit": [], "shoves": [], "after": [3, 0, 1, 4, 3, 1, 4, 11, 4, 5, 1, 8, 3, 0, 7, 0, 2, 4, 1, 2, 5, 8, 2, 2, 0, 1, 3, 0, 1, 4], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 4, "ways": 1, "mult": 1, "cells": [2, 5, 10, 18], "win": 10}], "tokens": 1, "fullLoad": false, "added": 0, "win": 10}, {"board": [1, 5, 0, 9, 3, 6, 4, 0, 1, 1, 5, 5, 0, 6, 0, 6, 0, 2, 2, 4, 1, 3, 4, 1, 5, 2, 0, 1, 1, 0], "lamps": [0, 0, 0, 0, 0], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 1, "refill": 0, "lamp": 2, "value": 2}], "after": [1, 5, 0, 0, 3, 6, 4, 0, 10, 1, 5, 5, 0, 1, 0, 6, 0, 2, 6, 4, 1, 3, 4, 2, 5, 2, 0, 1, 1, 0], "values": [0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 4, "ways": 8, "mult": 12, "cells": [2, 3, 7, 8, 12, 14, 16], "win": 120}, {"symbol": 1, "reels": 3, "ways": 2, "mult": 3, "cells": [0, 8, 9, 13], "win": 30}, {"symbol": 5, "reels": 3, "ways": 2, "mult": 4, "cells": [1, 8, 10, 11], "win": 40}], "tokens": 0, "fullLoad": false, "added": 0, "win": 190}, {"board": [2, 3, 9, 4, 9, 6, 1, 0, 0, 1, 1, 0, 1, 0, 1, 5, 4, 0, 0, 1, 0, 1, 0, 4, 5, 3, 5, 7, 9, 8], "lamps": [0, 0, 0, 2, 0], "meter": [], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 7, "refill": 3, "lamp": 2, "value": 2}, {"row": 3, "kind": "left", "dropped": 4, "refill": 1, "lamp": 3, "value": 3}, {"row": 4, "kind": "right", "dropped": 8, "refill": 1, "lamp": 2, "value": 2}], "after": [2, 3, 3, 0, 1, 6, 1, 10, 0, 10, 1, 0, 0, 0, 1, 5, 4, 1, 4, 1, 0, 1, 0, 10, 1, 3, 5, 0, 1, 5], "values": [0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 9, "mult": 15, "cells": [3, 7, 8, 9, 11, 12, 13], "win": 150}, {"symbol": 1, "reels": 6, "ways": 36, "mult": 92, "cells": [4, 6, 7, 9, 10, 14, 17, 19, 21, 23, 24, 28], "win": 920}], "tokens": 0, "fullLoad": false, "added": 0, "win": 1070}, {"board": [2, 2, 3, 9, 0, 0, 7, 1, 4, 2, 5, 0, 0, 0, 0, 5, 3, 0, 0, 6, 5, 1, 1, 1, 1, 4, 11, 0, 5, 0], "lamps": [0, 0, 2, 3, 2], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 5, "refill": 5, "lamp": 4, "value": 4}], "after": [2, 2, 3, 5, 0, 0, 7, 1, 10, 2, 5, 0, 0, 4, 0, 5, 3, 0, 0, 6, 5, 1, 1, 0, 1, 4, 11, 0, 1, 0], "values": [0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 24, "mult": 60, "cells": [4, 5, 8, 11, 12, 14, 17, 18, 23, 27, 29], "win": 600}, {"symbol": 5, "reels": 5, "ways": 1, "mult": 4, "cells": [3, 8, 10, 15, 20], "win": 80}], "tokens": 1, "fullLoad": false, "added": 0, "win": 680}, {"board": [9, 9, 1, 11, 9, 1, 7, 0, 2, 6, 1, 5, 1, 5, 1, 0, 2, 1, 0, 2, 0, 1, 3, 7, 0, 8, 1, 6, 0, 3], "lamps": [0, 0, 2, 4, 2], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 8, "refill": 1, "lamp": 2, "value": 2}, {"row": 1, "kind": "right", "dropped": 1, "refill": 1, "lamp": 2, "value": 2}, {"row": 4, "kind": "right", "dropped": 3, "refill": 1, "lamp": 3, "value": 3}], "after": [1, 1, 1, 11, 1, 10, 10, 0, 2, 10, 1, 7, 1, 5, 6, 1, 5, 1, 0, 1, 0, 2, 3, 7, 2, 0, 1, 6, 0, 0], "values": [0, 0, 0, 0, 0, 2, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 4, "ways": 72, "mult": 168, "cells": [0, 1, 2, 4, 5, 6, 9, 10, 12, 15, 17, 19], "win": 1680}], "tokens": 1, "fullLoad": false, "added": 0, "win": 1680}, {"board": [2, 2, 8, 0, 3, 1, 1, 0, 0, 1, 3, 1, 5, 1, 1, 7, 2, 1, 1, 0, 2, 3, 3, 5, 0, 6, 0, 0, 1, 1], "lamps": [2, 2, 2, 4, 3], "meter": [], "lit": [], "shoves": [], "after": [2, 2, 8, 0, 3, 1, 1, 0, 0, 1, 3, 1, 5, 1, 1, 7, 2, 1, 1, 0, 2, 3, 3, 5, 0, 6, 0, 0, 1, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 0, "fullLoad": false, "added": 0, "win": 0}, {"board": [9, 9, 2, 9, 2, 0, 1, 6, 1, 1, 1, 6, 1, 2, 0, 6, 8, 1, 7, 1, 3, 0, 1, 2, 0, 2, 1, 5, 4, 0], "lamps": [2, 2, 2, 4, 3], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 2, "refill": 1, "lamp": 3, "value": 3}, {"row": 1, "kind": "right", "dropped": 1, "refill": 1, "lamp": 3, "value": 3}, {"row": 3, "kind": "right", "dropped": 4, "refill": 6, "lamp": 5, "value": 5}], "after": [1, 1, 2, 6, 2, 10, 10, 6, 10, 1, 0, 1, 1, 1, 0, 1, 6, 1, 2, 1, 6, 8, 1, 7, 0, 3, 0, 5, 2, 0], "values": [0, 0, 0, 0, 0, 3, 3, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 5, "ways": 72, "mult": 216, "cells": [0, 1, 5, 6, 8, 9, 11, 12, 13, 15, 17, 19, 22], "win": 2160}], "tokens": 0, "fullLoad": false, "added": 0, "win": 2160}, {"board": [7, 8, 0, 2, 0, 0, 1, 4, 0, 1, 1, 0, 4, 1, 5, 1, 1, 8, 5, 6, 1, 0, 3, 1, 0, 2, 3, 11, 0, 1], "lamps": [3, 3, 2, 5, 3], "meter": [], "lit": [], "shoves": [], "after": [7, 8, 0, 2, 0, 0, 1, 4, 0, 1, 1, 0, 4, 1, 5, 1, 1, 8, 5, 6, 1, 0, 3, 1, 0, 2, 3, 11, 0, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 4, "mult": 4, "cells": [2, 4, 5, 8, 11], "win": 40}], "tokens": 1, "fullLoad": false, "added": 0, "win": 40}], "win": 5950}, "win": 5950, "spinWin": 0, "washWin": 5950, "end": "wash", "fullLoad": false, "capped": false}
+                shove_retrigger:
+                  summary: "A bought Hot Wash in which 3 tokens in one free spin add 5 spins"
+                  value:
+                    round_id: 0b9f5d28-4a1c-4e67-93b8-7f2d6e0a1c59
+                    mode: bonus
+                    bet: 100
+                    cost: 18329
+                    payout: 9920
+                    balance: 9991591
+                    script: {"mode": "bonus", "spin": {"board": [0, 3, 0, 1, 11, 7, 4, 1, 7, 1, 2, 0, 5, 2, 5, 6, 0, 6, 6, 5, 7, 4, 1, 7, 11, 11, 8, 4, 8, 2], "lamps": null, "meter": [], "lit": [], "shoves": [], "after": [0, 3, 0, 1, 11, 7, 4, 1, 7, 1, 2, 0, 5, 2, 5, 6, 0, 6, 6, 5, 7, 4, 1, 7, 11, 11, 8, 4, 8, 2], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 3, "fullLoad": false, "added": 0, "win": 0}, "wash": {"start": "hot", "tokens": 3, "spins": 10, "lamps": [0, 0, 0, 0, 0], "added": 5, "freeSpins": [{"board": [1, 9, 8, 0, 0, 0, 0, 11, 1, 0, 3, 2, 2, 0, 2, 3, 3, 7, 7, 0, 11, 7, 1, 2, 5, 3, 5, 4, 1, 4], "lamps": [0, 0, 0, 0, 0], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 5, "refill": 1, "lamp": 2, "value": 2}], "after": [1, 1, 8, 0, 0, 0, 10, 11, 1, 0, 3, 0, 2, 0, 2, 3, 2, 7, 7, 0, 11, 3, 1, 2, 5, 3, 7, 4, 1, 4], "values": [0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 4, "ways": 12, "mult": 16, "cells": [3, 4, 5, 6, 9, 11, 13, 19], "win": 160}], "tokens": 2, "fullLoad": false, "added": 0, "win": 160}, {"board": [1, 4, 3, 2, 6, 2, 1, 1, 5, 0, 2, 4, 1, 1, 1, 1, 1, 0, 7, 4, 4, 1, 1, 1, 0, 1, 3, 3, 0, 1], "lamps": [0, 2, 0, 0, 0], "meter": [], "lit": [], "shoves": [], "after": [1, 4, 3, 2, 6, 2, 1, 1, 5, 0, 2, 4, 1, 1, 1, 1, 1, 0, 7, 4, 4, 1, 1, 1, 0, 1, 3, 3, 0, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 72, "mult": 72, "cells": [0, 6, 7, 12, 13, 14, 15, 16, 21, 22, 23, 25, 29], "win": 720}, {"symbol": 2, "reels": 3, "ways": 1, "mult": 1, "cells": [3, 5, 10], "win": 10}], "tokens": 0, "fullLoad": false, "added": 0, "win": 730}, {"board": [4, 9, 9, 1, 1, 7, 6, 1, 4, 8, 3, 0, 4, 5, 5, 3, 0, 0, 0, 1, 0, 1, 1, 2, 0, 7, 11, 6, 3, 1], "lamps": [0, 2, 0, 0, 0], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 11, "refill": 6, "lamp": 3, "value": 3}, {"row": 2, "kind": "right", "dropped": 6, "refill": 0, "lamp": 2, "value": 2}], "after": [4, 6, 0, 1, 1, 7, 10, 10, 4, 8, 3, 6, 1, 5, 5, 3, 0, 4, 0, 1, 0, 0, 0, 2, 0, 7, 1, 1, 3, 1], "values": [0, 0, 0, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 4, "ways": 4, "mult": 10, "cells": [3, 4, 6, 7, 12, 19], "win": 100}, {"symbol": 6, "reels": 3, "ways": 2, "mult": 5, "cells": [1, 6, 7, 11], "win": 50}], "tokens": 1, "fullLoad": false, "added": 0, "win": 150}, {"board": [0, 5, 2, 9, 2, 3, 8, 1, 0, 0, 0, 3, 6, 0, 1, 5, 0, 1, 0, 4, 4, 5, 1, 0, 1, 1, 3, 0, 2, 1], "lamps": [0, 3, 2, 0, 0], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 2, "refill": 0, "lamp": 2, "value": 2}], "after": [0, 5, 2, 0, 2, 3, 8, 1, 10, 0, 0, 3, 6, 0, 1, 5, 0, 1, 0, 4, 4, 5, 1, 0, 1, 1, 3, 0, 0, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 32, "mult": 48, "cells": [0, 3, 8, 9, 10, 13, 16, 18, 23, 27, 28], "win": 480}], "tokens": 0, "fullLoad": false, "added": 0, "win": 480}, {"board": [1, 5, 2, 4, 3, 1, 6, 3, 5, 0, 5, 2, 3, 1, 1, 0, 0, 6, 2, 2, 5, 1, 1, 0, 6, 7, 4, 4, 0, 0], "lamps": [0, 3, 2, 2, 0], "meter": [], "lit": [], "shoves": [], "after": [1, 5, 2, 4, 3, 1, 6, 3, 5, 0, 5, 2, 3, 1, 1, 0, 0, 6, 2, 2, 5, 1, 1, 0, 6, 7, 4, 4, 0, 0], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 3, "ways": 2, "mult": 2, "cells": [0, 5, 13, 14], "win": 20}, {"symbol": 3, "reels": 3, "ways": 1, "mult": 1, "cells": [4, 7, 12], "win": 10}, {"symbol": 5, "reels": 3, "ways": 1, "mult": 1, "cells": [1, 8, 10], "win": 10}], "tokens": 0, "fullLoad": false, "added": 0, "win": 40}, {"board": [0, 1, 9, 0, 5, 6, 5, 0, 0, 0, 4, 0, 2, 4, 0, 5, 7, 3, 1, 5, 3, 5, 1, 3, 0, 1, 2, 3, 0, 6], "lamps": [0, 3, 2, 2, 0], "meter": [], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 3, "refill": 7, "lamp": 3, "value": 3}], "after": [0, 1, 7, 0, 5, 6, 5, 10, 0, 0, 4, 0, 0, 4, 0, 5, 7, 2, 1, 5, 3, 5, 3, 3, 0, 1, 2, 1, 0, 6], "values": [0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 18, "mult": 30, "cells": [0, 3, 7, 8, 9, 11, 12, 14], "win": 300}], "tokens": 0, "fullLoad": false, "added": 0, "win": 300}, {"board": [1, 9, 4, 1, 9, 1, 0, 0, 11, 3, 4, 0, 2, 3, 2, 1, 6, 3, 8, 11, 2, 1, 3, 0, 1, 1, 11, 1, 1, 7], "lamps": [0, 3, 3, 2, 0], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 11, "refill": 1, "lamp": 4, "value": 4}, {"row": 4, "kind": "right", "dropped": 7, "refill": 1, "lamp": 2, "value": 2}], "after": [1, 1, 4, 1, 1, 1, 10, 0, 11, 10, 4, 0, 2, 3, 3, 1, 0, 3, 8, 2, 2, 6, 3, 0, 11, 1, 1, 1, 1, 1], "values": [0, 0, 0, 0, 0, 0, 4, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 4, "reels": 3, "ways": 2, "mult": 6, "cells": [2, 6, 9, 10], "win": 60}], "tokens": 3, "fullLoad": false, "added": 5, "win": 60}, {"board": [5, 9, 2, 4, 9, 3, 1, 1, 8, 4, 0, 4, 1, 5, 5, 1, 1, 8, 3, 0, 4, 1, 0, 4, 0, 1, 0, 4, 1, 1], "lamps": [0, 4, 3, 2, 2], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 0, "refill": 3, "lamp": 5, "value": 5}, {"row": 4, "kind": "right", "dropped": 1, "refill": 2, "lamp": 3, "value": 3}], "after": [5, 3, 2, 4, 2, 3, 10, 1, 8, 10, 0, 1, 1, 5, 4, 1, 4, 8, 3, 5, 4, 1, 0, 4, 0, 1, 1, 4, 1, 0], "values": [0, 0, 0, 0, 0, 0, 5, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 4, "reels": 6, "ways": 4, "mult": 16, "cells": [3, 6, 9, 14, 16, 20, 23, 27], "win": 160}, {"symbol": 5, "reels": 4, "ways": 2, "mult": 8, "cells": [0, 6, 9, 13, 19], "win": 80}], "tokens": 0, "fullLoad": false, "added": 0, "win": 240}, {"board": [9, 9, 5, 0, 1, 2, 0, 1, 1, 5, 7, 1, 6, 0, 1, 1, 1, 1, 4, 0, 4, 4, 1, 2, 3, 1, 4, 3, 0, 5], "lamps": [0, 5, 3, 2, 3], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 1, "refill": 3, "lamp": 2, "value": 2}, {"row": 1, "kind": "right", "dropped": 4, "refill": 3, "lamp": 6, "value": 6}], "after": [3, 3, 5, 0, 1, 10, 10, 1, 1, 5, 2, 0, 6, 0, 1, 7, 1, 1, 4, 0, 1, 1, 1, 2, 3, 4, 4, 3, 0, 5], "values": [0, 0, 0, 0, 0, 2, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 4, "ways": 4, "mult": 16, "cells": [3, 5, 6, 11, 13, 19], "win": 160}, {"symbol": 1, "reels": 5, "ways": 24, "mult": 60, "cells": [4, 5, 6, 7, 8, 14, 16, 17, 20, 21, 22], "win": 600}], "tokens": 0, "fullLoad": false, "added": 0, "win": 760}, {"board": [5, 9, 4, 9, 0, 1, 0, 0, 1, 2, 4, 7, 1, 6, 4, 0, 1, 6, 0, 3, 0, 11, 0, 1, 2, 1, 4, 7, 0, 11], "lamps": [2, 6, 3, 2, 3], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 4, "refill": 4, "lamp": 7, "value": 7}, {"row": 3, "kind": "right", "dropped": 0, "refill": 0, "lamp": 3, "value": 3}], "after": [5, 4, 4, 0, 0, 1, 10, 0, 10, 2, 4, 0, 1, 1, 4, 0, 7, 6, 6, 3, 0, 1, 0, 0, 2, 1, 11, 7, 1, 11], "values": [0, 0, 0, 0, 0, 0, 7, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 5, "ways": 18, "mult": 66, "cells": [3, 4, 6, 7, 8, 11, 15, 20, 22, 23], "win": 660}, {"symbol": 4, "reels": 3, "ways": 8, "mult": 40, "cells": [1, 2, 6, 8, 10, 14], "win": 400}], "tokens": 2, "fullLoad": false, "added": 0, "win": 1060}, {"board": [9, 9, 0, 0, 1, 2, 6, 2, 1, 0, 4, 1, 1, 1, 1, 0, 0, 1, 3, 1, 0, 0, 0, 0, 1, 4, 5, 0, 11, 2], "lamps": [2, 7, 3, 3, 3], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 4, "refill": 0, "lamp": 3, "value": 3}, {"row": 1, "kind": "right", "dropped": 5, "refill": 1, "lamp": 8, "value": 8}], "after": [0, 1, 0, 0, 1, 10, 10, 2, 1, 0, 2, 6, 1, 1, 1, 4, 1, 1, 3, 1, 0, 0, 0, 0, 1, 0, 0, 0, 11, 2], "values": [0, 0, 0, 0, 0, 3, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 5, "ways": 54, "mult": 216, "cells": [1, 4, 5, 6, 8, 12, 13, 14, 16, 17, 19, 24], "win": 2160}], "tokens": 1, "fullLoad": false, "added": 0, "win": 2160}, {"board": [4, 9, 1, 0, 0, 0, 5, 1, 2, 0, 11, 1, 5, 0, 3, 0, 0, 0, 2, 5, 1, 1, 1, 6, 0, 0, 6, 1, 1, 0], "lamps": [3, 8, 3, 3, 3], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 6, "refill": 1, "lamp": 9, "value": 9}], "after": [4, 1, 1, 0, 0, 0, 10, 1, 2, 0, 11, 5, 5, 0, 3, 0, 1, 0, 2, 5, 1, 0, 1, 6, 0, 0, 1, 1, 1, 0], "values": [0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 48, "mult": 176, "cells": [3, 4, 5, 6, 9, 13, 15, 17, 21, 24, 25, 29], "win": 1760}], "tokens": 1, "fullLoad": false, "added": 0, "win": 1760}, {"board": [0, 1, 5, 0, 9, 1, 0, 1, 4, 1, 2, 1, 11, 1, 4, 1, 1, 0, 1, 1, 0, 1, 2, 0, 1, 0, 0, 5, 0, 1], "lamps": [3, 9, 3, 3, 3], "meter": [], "lit": [], "shoves": [{"row": 4, "kind": "right", "dropped": 1, "refill": 2, "lamp": 4, "value": 4}], "after": [0, 1, 5, 0, 2, 1, 0, 1, 4, 10, 2, 1, 11, 1, 1, 1, 1, 0, 1, 4, 0, 1, 2, 0, 1, 0, 0, 5, 0, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 54, "mult": 108, "cells": [1, 5, 7, 9, 11, 13, 14, 15, 16, 18, 21, 24, 29], "win": 1080}, {"symbol": 2, "reels": 3, "ways": 1, "mult": 4, "cells": [4, 9, 10], "win": 40}], "tokens": 1, "fullLoad": false, "added": 0, "win": 1120}, {"board": [1, 9, 1, 1, 3, 1, 1, 1, 3, 7, 0, 2, 8, 2, 0, 1, 5, 4, 3, 3, 4, 6, 0, 2, 1, 1, 2, 11, 4, 0], "lamps": [3, 9, 3, 3, 4], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 2, "refill": 1, "lamp": 10, "value": 10}], "after": [1, 1, 1, 1, 3, 1, 10, 1, 3, 7, 0, 1, 8, 2, 0, 1, 2, 4, 3, 3, 4, 5, 0, 2, 1, 1, 6, 11, 4, 0], "values": [0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 12, "mult": 48, "cells": [0, 1, 2, 3, 5, 6, 7, 11, 15, 24, 25], "win": 480}], "tokens": 1, "fullLoad": false, "added": 0, "win": 480}, {"board": [3, 2, 0, 9, 1, 1, 8, 0, 0, 1, 2, 1, 1, 2, 0, 0, 4, 2, 2, 6, 4, 8, 5, 3, 1, 1, 5, 0, 4, 4], "lamps": [3, 10, 3, 3, 4], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 4, "refill": 1, "lamp": 4, "value": 4}], "after": [3, 2, 0, 1, 1, 1, 8, 0, 10, 1, 2, 1, 1, 0, 0, 0, 4, 2, 2, 6, 4, 8, 5, 2, 1, 1, 5, 0, 3, 4], "values": [0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 4, "ways": 4, "mult": 10, "cells": [2, 7, 8, 13, 14, 15], "win": 100}, {"symbol": 1, "reels": 3, "ways": 12, "mult": 24, "cells": [3, 4, 5, 8, 9, 11, 12], "win": 240}, {"symbol": 2, "reels": 5, "ways": 2, "mult": 8, "cells": [1, 8, 10, 17, 18, 23], "win": 80}], "tokens": 0, "fullLoad": false, "added": 0, "win": 420}], "win": 9920}, "win": 9920, "spinWin": 0, "washWin": 9920, "end": "wash", "fullLoad": false, "capped": false}
+                shove_meter:
+                  summary: "A bought Hot Wash in which squeezes turn on lights of the Full Load meter: each free spin carries the lights on before it (`meter`) and those it turns on (`lit`); a light adds nothing to its row"
+                  value:
+                    round_id: 3d5a9e17-8c2b-4f06-b4d1-7e0a6c9f2b58
+                    mode: bonus
+                    bet: 100
+                    cost: 18329
+                    payout: 16450
+                    balance: 9998121
+                    script: {"mode": "bonus", "spin": {"board": [11, 11, 6, 6, 0, 5, 1, 7, 11, 1, 7, 5, 5, 5, 5, 3, 3, 6, 3, 3, 7, 7, 1, 4, 4, 8, 8, 8, 5, 5], "lamps": null, "meter": [], "lit": [], "shoves": [], "after": [11, 11, 6, 6, 0, 5, 1, 7, 11, 1, 7, 5, 5, 5, 5, 3, 3, 6, 3, 3, 7, 7, 1, 4, 4, 8, 8, 8, 5, 5], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 3, "fullLoad": false, "added": 0, "win": 0}, "wash": {"start": "hot", "tokens": 3, "spins": 10, "lamps": [0, 0, 0, 0, 0], "added": 0, "freeSpins": [{"board": [9, 0, 9, 9, 1, 1, 2, 1, 0, 1, 1, 1, 3, 3, 4, 1, 0, 6, 3, 0, 5, 3, 1, 0, 0, 1, 3, 1, 5, 2], "lamps": [0, 0, 0, 0, 0], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 1, "refill": 0, "lamp": 2, "value": 2}, {"row": 2, "kind": "right", "dropped": 1, "refill": 0, "lamp": 2, "value": 2}, {"row": 3, "kind": "right", "dropped": 5, "refill": 0, "lamp": 2, "value": 2}], "after": [0, 0, 0, 0, 1, 10, 2, 10, 10, 1, 1, 1, 1, 0, 4, 1, 0, 3, 3, 0, 1, 3, 6, 3, 0, 5, 3, 1, 0, 2], "values": [0, 0, 0, 0, 0, 2, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 24, "mult": 48, "cells": [0, 1, 2, 3, 5, 7, 8, 13, 16, 19, 24, 28], "win": 480}, {"symbol": 1, "reels": 6, "ways": 12, "mult": 21, "cells": [4, 5, 7, 8, 9, 10, 11, 12, 15, 20, 27], "win": 210}], "tokens": 0, "fullLoad": false, "added": 0, "win": 690}, {"board": [0, 5, 9, 0, 2, 1, 1, 0, 0, 0, 7, 2, 1, 0, 2, 11, 1, 5, 0, 4, 1, 1, 1, 0, 2, 1, 3, 9, 2, 11], "lamps": [2, 0, 2, 2, 0], "meter": [], "lit": [2], "shoves": [{"row": 2, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 3, "value": 1}], "after": [0, 5, 10, 0, 2, 1, 1, 10, 0, 0, 7, 2, 10, 0, 2, 11, 1, 10, 0, 4, 1, 1, 10, 0, 2, 1, 3, 10, 2, 11], "values": [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 72, "mult": 228, "cells": [0, 2, 3, 7, 8, 9, 12, 13, 17, 18, 22, 23, 27], "win": 2280}, {"symbol": 1, "reels": 6, "ways": 36, "mult": 132, "cells": [2, 5, 6, 7, 12, 16, 17, 20, 21, 22, 25, 27], "win": 1320}, {"symbol": 2, "reels": 6, "ways": 24, "mult": 92, "cells": [2, 4, 7, 11, 12, 14, 17, 22, 24, 27, 28], "win": 920}, {"symbol": 3, "reels": 6, "ways": 2, "mult": 11, "cells": [2, 7, 12, 17, 22, 26, 27], "win": 110}, {"symbol": 4, "reels": 6, "ways": 2, "mult": 11, "cells": [2, 7, 12, 17, 19, 22, 27], "win": 110}, {"symbol": 5, "reels": 6, "ways": 2, "mult": 11, "cells": [1, 2, 7, 12, 17, 22, 27], "win": 220}, {"symbol": 6, "reels": 6, "ways": 1, "mult": 6, "cells": [2, 7, 12, 17, 22, 27], "win": 180}, {"symbol": 7, "reels": 6, "ways": 2, "mult": 11, "cells": [2, 7, 10, 12, 17, 22, 27], "win": 330}, {"symbol": 8, "reels": 6, "ways": 1, "mult": 6, "cells": [2, 7, 12, 17, 22, 27], "win": 240}], "tokens": 2, "fullLoad": false, "added": 0, "win": 5710}, {"board": [4, 9, 3, 1, 1, 1, 0, 0, 1, 4, 3, 0, 0, 5, 0, 6, 6, 0, 2, 6, 3, 0, 0, 1, 5, 1, 0, 2, 0, 0], "lamps": [2, 0, 3, 2, 0], "meter": [2], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 0, "refill": 3, "lamp": 2, "value": 2}], "after": [4, 3, 3, 1, 1, 1, 10, 0, 1, 4, 3, 0, 0, 5, 0, 6, 0, 0, 2, 6, 3, 6, 0, 1, 5, 1, 0, 2, 0, 0], "values": [0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 3, "reels": 3, "ways": 2, "mult": 4, "cells": [1, 2, 6, 10], "win": 40}], "tokens": 0, "fullLoad": false, "added": 0, "win": 40}, {"board": [3, 6, 1, 2, 9, 0, 1, 0, 4, 2, 1, 0, 0, 1, 2, 2, 6, 0, 2, 4, 6, 0, 0, 4, 8, 0, 0, 3, 1, 9], "lamps": [2, 2, 3, 2, 0], "meter": [2], "lit": [4], "shoves": [{"row": 4, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 2, "value": 1}], "after": [3, 6, 1, 2, 10, 0, 1, 0, 4, 10, 1, 0, 0, 1, 10, 2, 6, 0, 2, 10, 6, 0, 0, 4, 10, 0, 0, 3, 1, 10], "values": [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], "wins": [{"symbol": 0, "reels": 6, "ways": 162, "mult": 459, "cells": [4, 5, 7, 9, 11, 12, 14, 17, 19, 21, 22, 24, 25, 26, 29], "win": 4590}, {"symbol": 1, "reels": 6, "ways": 24, "mult": 92, "cells": [2, 4, 6, 9, 10, 13, 14, 19, 24, 28, 29], "win": 920}, {"symbol": 2, "reels": 6, "ways": 6, "mult": 29, "cells": [3, 4, 9, 14, 15, 18, 19, 24, 29], "win": 290}, {"symbol": 3, "reels": 6, "ways": 4, "mult": 20, "cells": [0, 4, 9, 14, 19, 24, 27, 29], "win": 200}, {"symbol": 4, "reels": 6, "ways": 4, "mult": 20, "cells": [4, 8, 9, 14, 19, 23, 24, 29], "win": 200}, {"symbol": 5, "reels": 6, "ways": 1, "mult": 6, "cells": [4, 9, 14, 19, 24, 29], "win": 120}, {"symbol": 6, "reels": 6, "ways": 8, "mult": 36, "cells": [1, 4, 9, 14, 16, 19, 20, 24, 29], "win": 1080}, {"symbol": 7, "reels": 6, "ways": 1, "mult": 6, "cells": [4, 9, 14, 19, 24, 29], "win": 180}, {"symbol": 8, "reels": 6, "ways": 1, "mult": 6, "cells": [4, 9, 14, 19, 24, 29], "win": 240}], "tokens": 0, "fullLoad": false, "added": 0, "win": 7820}, {"board": [1, 3, 9, 0, 1, 3, 2, 1, 1, 3, 4, 2, 4, 1, 1, 7, 6, 0, 0, 0, 3, 1, 1, 7, 4, 3, 1, 3, 6, 1], "lamps": [2, 2, 3, 2, 2], "meter": [2, 4], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 3, "refill": 3, "lamp": 4, "value": 4}], "after": [1, 3, 3, 0, 1, 3, 2, 10, 1, 3, 4, 2, 1, 1, 1, 7, 6, 4, 0, 0, 3, 1, 0, 7, 4, 3, 1, 1, 6, 1], "values": [0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 3, "ways": 12, "mult": 30, "cells": [0, 4, 7, 8, 12, 13, 14], "win": 300}], "tokens": 0, "fullLoad": false, "added": 0, "win": 300}, {"board": [3, 9, 9, 5, 1, 1, 4, 1, 3, 0, 4, 3, 5, 0, 2, 5, 3, 3, 0, 5, 5, 8, 1, 5, 1, 6, 0, 1, 11, 2], "lamps": [2, 2, 4, 2, 2], "meter": [2, 4], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 0, "refill": 1, "lamp": 3, "value": 3}, {"row": 2, "kind": "right", "dropped": 1, "refill": 1, "lamp": 5, "value": 5}], "after": [3, 1, 1, 5, 1, 1, 10, 10, 3, 0, 4, 4, 1, 0, 2, 5, 3, 5, 0, 5, 5, 3, 3, 5, 1, 6, 8, 1, 11, 2], "values": [0, 0, 0, 0, 0, 0, 3, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 3, "ways": 9, "mult": 27, "cells": [1, 2, 4, 5, 6, 7, 12], "win": 270}], "tokens": 1, "fullLoad": false, "added": 0, "win": 270}, {"board": [2, 3, 0, 0, 6, 1, 2, 3, 4, 4, 1, 1, 4, 0, 1, 1, 5, 6, 0, 8, 1, 1, 5, 0, 1, 0, 4, 5, 1, 1], "lamps": [2, 3, 5, 2, 2], "meter": [2, 4], "lit": [], "shoves": [], "after": [2, 3, 0, 0, 6, 1, 2, 3, 4, 4, 1, 1, 4, 0, 1, 1, 5, 6, 0, 8, 1, 1, 5, 0, 1, 0, 4, 5, 1, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 0, "fullLoad": false, "added": 0, "win": 0}, {"board": [9, 2, 1, 3, 0, 3, 5, 0, 1, 1, 1, 1, 1, 7, 1, 3, 0, 0, 0, 4, 1, 3, 1, 0, 0, 1, 4, 3, 0, 8], "lamps": [2, 3, 5, 2, 2], "meter": [2, 4], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 1, "refill": 0, "lamp": 3, "value": 3}], "after": [0, 2, 1, 3, 0, 10, 5, 0, 1, 1, 3, 1, 1, 7, 1, 1, 0, 0, 0, 4, 3, 3, 1, 0, 0, 1, 4, 3, 0, 8], "values": [0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 9, "mult": 15, "cells": [2, 5, 8, 9, 11, 12, 14, 15, 22, 25], "win": 150}, {"symbol": 3, "reels": 3, "ways": 1, "mult": 3, "cells": [3, 5, 10], "win": 30}], "tokens": 0, "fullLoad": false, "added": 0, "win": 180}, {"board": [1, 1, 5, 1, 7, 2, 1, 8, 1, 0, 6, 0, 1, 1, 1, 1, 0, 2, 11, 2, 1, 3, 1, 4, 7, 3, 1, 3, 2, 3], "lamps": [3, 3, 5, 2, 2], "meter": [2, 4], "lit": [], "shoves": [], "after": [1, 1, 5, 1, 7, 2, 1, 8, 1, 0, 6, 0, 1, 1, 1, 1, 0, 2, 11, 2, 1, 3, 1, 4, 7, 3, 1, 3, 2, 3], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 36, "mult": 36, "cells": [0, 1, 3, 6, 8, 12, 13, 14, 15, 20, 22, 26], "win": 360}], "tokens": 1, "fullLoad": false, "added": 0, "win": 360}, {"board": [8, 8, 9, 0, 9, 3, 1, 6, 4, 2, 4, 0, 4, 0, 0, 2, 3, 0, 5, 0, 2, 0, 1, 1, 4, 3, 1, 0, 7, 2], "lamps": [3, 3, 5, 2, 2], "meter": [2, 4], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 0, "refill": 5, "lamp": 6, "value": 6}, {"row": 4, "kind": "right", "dropped": 2, "refill": 0, "lamp": 3, "value": 3}], "after": [8, 8, 5, 0, 0, 3, 1, 10, 4, 10, 4, 0, 6, 0, 2, 2, 3, 4, 5, 0, 2, 0, 0, 1, 0, 3, 1, 1, 7, 4], "values": [0, 0, 0, 0, 0, 0, 0, 6, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 5, "ways": 24, "mult": 108, "cells": [3, 4, 7, 9, 11, 13, 19, 21, 22, 24], "win": 1080}], "tokens": 0, "fullLoad": false, "added": 0, "win": 1080}], "win": 16450}, "win": 16450, "spinWin": 0, "washWin": 16450, "end": "wash", "fullLoad": false, "capped": false}
+                shove_tumble:
+                  summary: "5 tokens in a normal spin start the Tumble Dry, the hidden top bonus: every lamp from x5 and Dolores twice as often"
+                  value:
+                    round_id: 7e3a0c96-1d5b-4f28-a6e9-4b8c2d0f7a31
+                    mode: ante
+                    bet: 100
+                    cost: 300
+                    payout: 138530
+                    balance: 10138230
+                    script: {"mode": "ante", "spin": {"board": [11, 11, 1, 0, 9, 7, 7, 2, 2, 7, 11, 11, 5, 8, 7, 1, 6, 6, 3, 6, 4, 11, 4, 4, 4, 0, 5, 2, 3, 5], "lamps": null, "meter": [], "lit": [], "shoves": [{"row": 4, "kind": "right", "dropped": 5, "refill": 0, "lamp": 0, "value": 1}], "after": [11, 11, 1, 0, 0, 7, 7, 2, 2, 10, 11, 11, 5, 8, 7, 1, 6, 6, 3, 7, 4, 11, 4, 4, 6, 0, 5, 2, 3, 4], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 5, "fullLoad": false, "added": 0, "win": 0}, "wash": {"start": "tumble", "tokens": 5, "spins": 15, "lamps": [5, 5, 5, 5, 5], "added": 0, "freeSpins": [{"board": [9, 9, 9, 9, 9, 2, 0, 0, 1, 0, 2, 0, 0, 2, 0, 6, 3, 2, 6, 0, 5, 0, 0, 11, 4, 1, 1, 0, 6, 1], "lamps": [5, 5, 5, 5, 5], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 1, "refill": 4, "lamp": 6, "value": 6}, {"row": 1, "kind": "right", "dropped": 1, "refill": 1, "lamp": 6, "value": 6}, {"row": 2, "kind": "right", "dropped": 0, "refill": 8, "lamp": 6, "value": 6}, {"row": 3, "kind": "right", "dropped": 6, "refill": 1, "lamp": 6, "value": 6}, {"row": 4, "kind": "right", "dropped": 1, "refill": 5, "lamp": 6, "value": 6}], "after": [4, 1, 8, 1, 5, 10, 10, 10, 10, 10, 2, 0, 0, 1, 0, 2, 0, 0, 2, 0, 6, 3, 2, 6, 0, 5, 0, 0, 11, 4], "values": [0, 0, 0, 0, 0, 6, 6, 6, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 3, "ways": 10, "mult": 60, "cells": [1, 3, 5, 6, 7, 8, 9, 13], "win": 600}], "tokens": 1, "fullLoad": false, "added": 0, "win": 600}, {"board": [4, 2, 9, 9, 9, 8, 4, 4, 0, 0, 0, 3, 1, 2, 1, 6, 0, 3, 4, 1, 1, 3, 1, 0, 1, 5, 0, 6, 8, 0], "lamps": [6, 6, 6, 6, 6], "meter": [], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 6, "refill": 1, "lamp": 7, "value": 7}, {"row": 3, "kind": "right", "dropped": 8, "refill": 6, "lamp": 7, "value": 7}, {"row": 4, "kind": "right", "dropped": 0, "refill": 3, "lamp": 7, "value": 7}], "after": [4, 2, 1, 6, 3, 8, 4, 10, 10, 10, 0, 3, 4, 0, 0, 6, 0, 1, 2, 1, 1, 3, 3, 4, 1, 5, 0, 1, 0, 1], "values": [0, 0, 0, 0, 0, 0, 0, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 3, "reels": 3, "ways": 3, "mult": 21, "cells": [4, 7, 8, 9, 11], "win": 210}, {"symbol": 4, "reels": 3, "ways": 4, "mult": 22, "cells": [0, 6, 7, 8, 9, 12], "win": 220}], "tokens": 0, "fullLoad": false, "added": 0, "win": 430}, {"board": [4, 1, 9, 9, 9, 1, 3, 1, 8, 1, 1, 1, 0, 0, 4, 5, 11, 0, 1, 3, 0, 2, 3, 4, 0, 6, 0, 3, 5, 1], "lamps": [6, 6, 7, 7, 7], "meter": [], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 3, "refill": 1, "lamp": 8, "value": 8}, {"row": 3, "kind": "right", "dropped": 5, "refill": 3, "lamp": 8, "value": 8}, {"row": 4, "kind": "right", "dropped": 1, "refill": 2, "lamp": 8, "value": 8}], "after": [4, 1, 1, 3, 2, 1, 3, 10, 10, 10, 1, 1, 1, 8, 1, 5, 11, 0, 0, 4, 0, 2, 0, 1, 3, 6, 0, 3, 4, 0], "values": [0, 0, 0, 0, 0, 0, 0, 8, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 3, "ways": 32, "mult": 200, "cells": [1, 2, 5, 7, 8, 9, 10, 11, 12, 14], "win": 2000}], "tokens": 1, "fullLoad": false, "added": 0, "win": 2000}, {"board": [9, 9, 9, 9, 9, 1, 1, 0, 1, 8, 7, 3, 3, 1, 3, 2, 1, 5, 7, 1, 3, 1, 1, 6, 2, 1, 2, 1, 2, 0], "lamps": [6, 6, 8, 8, 8], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 1, "refill": 0, "lamp": 7, "value": 7}, {"row": 1, "kind": "right", "dropped": 2, "refill": 1, "lamp": 7, "value": 7}, {"row": 2, "kind": "right", "dropped": 1, "refill": 0, "lamp": 9, "value": 9}, {"row": 3, "kind": "right", "dropped": 2, "refill": 3, "lamp": 9, "value": 9}, {"row": 4, "kind": "right", "dropped": 0, "refill": 1, "lamp": 9, "value": 9}], "after": [0, 1, 0, 3, 1, 10, 10, 10, 10, 10, 1, 1, 0, 1, 8, 7, 3, 3, 1, 3, 2, 1, 5, 7, 1, 3, 1, 1, 6, 2], "values": [0, 0, 0, 0, 0, 7, 7, 9, 9, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 10, "mult": 82, "cells": [0, 2, 5, 6, 7, 8, 9, 12], "win": 820}, {"symbol": 1, "reels": 6, "ways": 120, "mult": 984, "cells": [1, 4, 5, 6, 7, 8, 9, 10, 11, 13, 18, 21, 24, 26, 27], "win": 9840}], "tokens": 0, "fullLoad": false, "added": 0, "win": 10660}, {"board": [0, 0, 1, 9, 9, 0, 5, 7, 0, 4, 5, 1, 3, 0, 4, 1, 6, 5, 7, 1, 0, 0, 1, 5, 3, 1, 1, 6, 6, 1], "lamps": [7, 7, 9, 9, 9], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 6, "refill": 1, "lamp": 10, "value": 10}, {"row": 4, "kind": "right", "dropped": 1, "refill": 5, "lamp": 10, "value": 10}], "after": [0, 0, 1, 1, 5, 0, 5, 7, 10, 10, 5, 1, 3, 0, 4, 1, 6, 5, 0, 4, 0, 0, 1, 7, 1, 1, 1, 6, 5, 3], "values": [0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 5, "ways": 12, "mult": 84, "cells": [0, 1, 5, 8, 9, 13, 18, 20, 21], "win": 840}, {"symbol": 1, "reels": 6, "ways": 16, "mult": 160, "cells": [2, 3, 8, 9, 11, 15, 22, 24, 25, 26], "win": 1600}, {"symbol": 5, "reels": 4, "ways": 3, "mult": 21, "cells": [4, 6, 8, 9, 10, 17], "win": 210}], "tokens": 0, "fullLoad": false, "added": 0, "win": 2650}, {"board": [9, 9, 9, 9, 9, 0, 0, 0, 1, 8, 0, 0, 0, 1, 8, 3, 1, 4, 0, 0, 2, 0, 1, 0, 2, 1, 2, 7, 1, 1], "lamps": [7, 7, 9, 10, 10], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 1, "refill": 1, "lamp": 8, "value": 8}, {"row": 1, "kind": "right", "dropped": 2, "refill": 4, "lamp": 8, "value": 8}, {"row": 2, "kind": "right", "dropped": 7, "refill": 7, "lamp": 10, "value": 10}, {"row": 3, "kind": "right", "dropped": 1, "refill": 0, "lamp": 11, "value": 11}, {"row": 4, "kind": "right", "dropped": 1, "refill": 3, "lamp": 11, "value": 11}], "after": [1, 4, 7, 0, 3, 10, 10, 10, 10, 10, 0, 0, 0, 1, 8, 0, 0, 0, 1, 8, 3, 1, 4, 0, 0, 2, 0, 1, 0, 2], "values": [0, 0, 0, 0, 0, 8, 8, 10, 11, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 180, "mult": 1728, "cells": [3, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 23, 24, 26, 28], "win": 17280}, {"symbol": 1, "reels": 6, "ways": 5, "mult": 48, "cells": [0, 5, 6, 7, 8, 9, 13, 18, 21, 27], "win": 480}], "tokens": 0, "fullLoad": false, "added": 0, "win": 17760}, {"board": [9, 3, 0, 1, 5, 0, 0, 0, 1, 1, 1, 5, 0, 3, 4, 0, 7, 1, 3, 8, 0, 1, 1, 2, 1, 0, 2, 0, 9, 1], "lamps": [8, 8, 10, 11, 11], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 0, "refill": 8, "lamp": 9, "value": 9}, {"row": 3, "kind": "left", "dropped": 1, "refill": 0, "lamp": 12, "value": 12}], "after": [8, 3, 0, 1, 5, 10, 0, 0, 3, 1, 0, 5, 0, 3, 4, 1, 7, 1, 2, 8, 0, 1, 1, 10, 1, 0, 2, 0, 0, 1], "values": [0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 6, "mult": 22, "cells": [2, 5, 6, 7, 10, 12], "win": 220}, {"symbol": 3, "reels": 3, "ways": 2, "mult": 10, "cells": [1, 5, 8, 13], "win": 100}, {"symbol": 5, "reels": 3, "ways": 1, "mult": 9, "cells": [4, 5, 11], "win": 90}], "tokens": 0, "fullLoad": false, "added": 0, "win": 410}, {"board": [1, 0, 9, 9, 9, 1, 11, 6, 0, 2, 1, 7, 0, 5, 1, 1, 0, 1, 0, 0, 2, 0, 2, 0, 3, 2, 4, 1, 0, 6], "lamps": [9, 8, 10, 12, 11], "meter": [], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 1, "refill": 0, "lamp": 11, "value": 11}, {"row": 3, "kind": "right", "dropped": 0, "refill": 1, "lamp": 13, "value": 13}, {"row": 4, "kind": "right", "dropped": 6, "refill": 0, "lamp": 12, "value": 12}], "after": [1, 0, 0, 1, 0, 1, 11, 10, 10, 10, 1, 7, 6, 0, 2, 1, 0, 0, 5, 1, 2, 0, 1, 0, 0, 2, 4, 2, 0, 3], "values": [0, 0, 0, 0, 0, 0, 0, 11, 13, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 54, "mult": 648, "cells": [1, 2, 4, 7, 8, 9, 13, 16, 17, 21, 23, 24, 28], "win": 6480}, {"symbol": 1, "reels": 5, "ways": 16, "mult": 148, "cells": [0, 3, 5, 7, 8, 9, 10, 15, 19, 22], "win": 1480}], "tokens": 1, "fullLoad": false, "added": 0, "win": 7960}, {"board": [0, 9, 9, 9, 9, 2, 1, 8, 0, 4, 5, 1, 1, 7, 3, 3, 0, 2, 6, 0, 5, 5, 1, 8, 4, 6, 0, 3, 1, 1], "lamps": [9, 8, 11, 13, 12], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 0, "refill": 0, "lamp": 9, "value": 9}, {"row": 2, "kind": "right", "dropped": 3, "refill": 0, "lamp": 12, "value": 12}, {"row": 3, "kind": "right", "dropped": 1, "refill": 1, "lamp": 14, "value": 14}, {"row": 4, "kind": "right", "dropped": 1, "refill": 4, "lamp": 13, "value": 13}], "after": [0, 0, 0, 1, 4, 2, 10, 10, 10, 10, 5, 1, 8, 0, 4, 3, 1, 1, 7, 3, 5, 0, 2, 6, 0, 6, 5, 1, 8, 4], "values": [0, 0, 0, 0, 0, 0, 9, 12, 14, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 12, "mult": 144, "cells": [0, 1, 2, 6, 7, 8, 9, 13], "win": 1440}, {"symbol": 1, "reels": 4, "ways": 8, "mult": 96, "cells": [3, 6, 7, 8, 9, 11, 16, 17], "win": 960}, {"symbol": 4, "reels": 3, "ways": 4, "mult": 48, "cells": [4, 6, 7, 8, 9, 14], "win": 480}], "tokens": 0, "fullLoad": false, "added": 0, "win": 2880}, {"board": [9, 9, 1, 9, 5, 1, 0, 1, 4, 0, 1, 1, 4, 5, 3, 0, 5, 0, 7, 0, 0, 6, 0, 0, 5, 0, 1, 0, 2, 8], "lamps": [9, 9, 12, 14, 13], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 0, "refill": 8, "lamp": 10, "value": 10}, {"row": 1, "kind": "right", "dropped": 1, "refill": 2, "lamp": 10, "value": 10}, {"row": 3, "kind": "right", "dropped": 2, "refill": 2, "lamp": 15, "value": 15}], "after": [8, 2, 1, 2, 5, 10, 10, 1, 10, 0, 1, 0, 4, 4, 3, 1, 1, 0, 5, 0, 0, 5, 0, 7, 5, 0, 6, 0, 0, 8], "values": [0, 0, 0, 0, 0, 10, 10, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 4, "ways": 8, "mult": 72, "cells": [2, 5, 6, 7, 8, 10, 15, 16], "win": 720}], "tokens": 0, "fullLoad": false, "added": 0, "win": 720}, {"board": [9, 1, 8, 9, 9, 0, 4, 0, 4, 3, 0, 5, 0, 1, 3, 1, 1, 0, 3, 4, 3, 1, 0, 5, 5, 6, 1, 2, 1, 6], "lamps": [10, 10, 12, 15, 13], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 6, "refill": 1, "lamp": 11, "value": 11}, {"row": 3, "kind": "right", "dropped": 1, "refill": 8, "lamp": 16, "value": 16}, {"row": 4, "kind": "right", "dropped": 6, "refill": 5, "lamp": 14, "value": 14}], "after": [1, 1, 8, 8, 5, 10, 4, 0, 10, 10, 0, 5, 0, 4, 3, 0, 1, 0, 1, 3, 1, 1, 0, 3, 4, 3, 1, 2, 5, 5], "values": [0, 0, 0, 0, 0, 11, 0, 0, 16, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 5, "reels": 3, "ways": 3, "mult": 41, "cells": [4, 5, 8, 9, 11], "win": 410}], "tokens": 0, "fullLoad": false, "added": 0, "win": 410}, {"board": [9, 1, 0, 9, 1, 0, 6, 3, 1, 3, 0, 1, 1, 5, 2, 2, 3, 5, 5, 0, 1, 1, 5, 5, 0, 0, 7, 3, 1, 5], "lamps": [11, 10, 12, 16, 14], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 0, "refill": 3, "lamp": 12, "value": 12}, {"row": 3, "kind": "right", "dropped": 1, "refill": 0, "lamp": 17, "value": 17}], "after": [3, 1, 0, 0, 1, 10, 6, 3, 10, 3, 0, 1, 1, 1, 2, 0, 3, 5, 5, 0, 2, 1, 5, 5, 0, 1, 7, 3, 5, 5], "values": [0, 0, 0, 0, 0, 12, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 5, "ways": 8, "mult": 116, "cells": [2, 3, 5, 8, 10, 15, 19, 24], "win": 1160}, {"symbol": 1, "reels": 3, "ways": 12, "mult": 174, "cells": [1, 4, 5, 8, 11, 12, 13], "win": 1740}], "tokens": 0, "fullLoad": false, "added": 0, "win": 2900}, {"board": [9, 1, 9, 9, 9, 0, 0, 0, 0, 0, 6, 1, 6, 1, 1, 1, 1, 5, 3, 11, 0, 1, 0, 5, 6, 0, 6, 2, 9, 4], "lamps": [12, 10, 12, 17, 14], "meter": [], "lit": [3], "shoves": [{"row": 0, "kind": "right", "dropped": 0, "refill": 4, "lamp": 13, "value": 13}, {"row": 2, "kind": "right", "dropped": 2, "refill": 1, "lamp": 13, "value": 13}, {"row": 3, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 18, "value": 1}, {"row": 4, "kind": "right", "dropped": 4, "refill": 0, "lamp": 15, "value": 15}], "after": [4, 1, 1, 10, 0, 10, 0, 10, 10, 10, 0, 1, 0, 10, 0, 6, 1, 6, 10, 1, 1, 1, 5, 10, 11, 0, 6, 0, 10, 6], "values": [0, 0, 0, 1, 0, 13, 0, 13, 1, 15, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 120, "mult": 1378, "cells": [3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 18, 23, 25, 27, 28], "win": 13780}, {"symbol": 1, "reels": 6, "ways": 216, "mult": 2808, "cells": [1, 2, 3, 5, 7, 8, 9, 11, 13, 16, 18, 19, 20, 21, 23, 28], "win": 28080}, {"symbol": 2, "reels": 6, "ways": 4, "mult": 62, "cells": [3, 5, 7, 8, 9, 13, 18, 23, 28], "win": 620}, {"symbol": 3, "reels": 6, "ways": 4, "mult": 62, "cells": [3, 5, 7, 8, 9, 13, 18, 23, 28], "win": 620}, {"symbol": 4, "reels": 6, "ways": 8, "mult": 120, "cells": [0, 3, 5, 7, 8, 9, 13, 18, 23, 28], "win": 1200}, {"symbol": 5, "reels": 6, "ways": 8, "mult": 120, "cells": [3, 5, 7, 8, 9, 13, 18, 22, 23, 28], "win": 2400}, {"symbol": 6, "reels": 6, "ways": 36, "mult": 510, "cells": [3, 5, 7, 8, 9, 13, 15, 17, 18, 23, 26, 28, 29], "win": 15300}, {"symbol": 7, "reels": 6, "ways": 4, "mult": 62, "cells": [3, 5, 7, 8, 9, 13, 18, 23, 28], "win": 1860}, {"symbol": 8, "reels": 6, "ways": 4, "mult": 62, "cells": [3, 5, 7, 8, 9, 13, 18, 23, 28], "win": 2480}], "tokens": 1, "fullLoad": false, "added": 0, "win": 66340}, {"board": [9, 9, 1, 9, 9, 1, 0, 2, 1, 1, 1, 1, 1, 8, 1, 0, 7, 2, 1, 5, 0, 1, 4, 0, 4, 5, 1, 0, 2, 1], "lamps": [13, 10, 13, 18, 15], "meter": [3], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 5, "refill": 1, "lamp": 14, "value": 14}, {"row": 1, "kind": "right", "dropped": 1, "refill": 1, "lamp": 11, "value": 11}, {"row": 3, "kind": "right", "dropped": 2, "refill": 0, "lamp": 19, "value": 19}, {"row": 4, "kind": "right", "dropped": 1, "refill": 5, "lamp": 16, "value": 16}], "after": [1, 1, 1, 0, 5, 10, 10, 2, 10, 10, 1, 0, 1, 1, 1, 1, 1, 2, 8, 1, 0, 7, 4, 1, 5, 0, 1, 0, 0, 4], "values": [0, 0, 0, 0, 0, 14, 11, 0, 19, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 4, "mult": 60, "cells": [3, 5, 6, 8, 9, 11], "win": 600}, {"symbol": 1, "reels": 6, "ways": 144, "mult": 2160, "cells": [0, 1, 2, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 19, 23, 26], "win": 21600}], "tokens": 0, "fullLoad": false, "added": 0, "win": 22200}, {"board": [9, 9, 9, 9, 7, 2, 4, 11, 8, 0, 1, 2, 5, 8, 3, 1, 8, 0, 1, 4, 1, 3, 4, 4, 5, 0, 1, 1, 1, 4], "lamps": [14, 11, 13, 19, 16], "meter": [3], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 0, "refill": 2, "lamp": 15, "value": 15}, {"row": 1, "kind": "right", "dropped": 1, "refill": 5, "lamp": 12, "value": 12}, {"row": 2, "kind": "right", "dropped": 1, "refill": 1, "lamp": 14, "value": 14}, {"row": 3, "kind": "right", "dropped": 1, "refill": 0, "lamp": 20, "value": 20}], "after": [2, 5, 1, 0, 7, 10, 10, 10, 10, 0, 2, 4, 11, 8, 3, 1, 2, 5, 8, 4, 1, 8, 0, 1, 5, 1, 3, 4, 4, 4], "values": [0, 0, 0, 0, 0, 15, 12, 14, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 2, "reels": 4, "ways": 4, "mult": 61, "cells": [0, 5, 6, 7, 8, 10, 16], "win": 610}], "tokens": 1, "fullLoad": false, "added": 0, "win": 610}], "win": 138530}, "win": 138530, "spinWin": 0, "washWin": 138530, "end": "wash", "fullLoad": false, "capped": false}
+                shove_chance:
+                  summary: "Lucky Token wins its printed chance: the spin is the Hot Wash's trigger, and the Hot Wash follows"
+                  value:
+                    round_id: 2c6f8a40-9e3b-4d17-b2a5-8d0e4f1c6b73
+                    mode: chance
+                    bet: 100
+                    cost: 3702
+                    payout: 2210
+                    balance: 9998508
+                    script: {"mode": "chance", "spin": {"board": [11, 8, 3, 6, 3, 11, 1, 1, 7, 1, 8, 2, 0, 11, 8, 6, 6, 7, 6, 1, 7, 4, 7, 4, 8, 5, 4, 5, 8, 2], "lamps": null, "meter": [], "lit": [], "shoves": [], "after": [11, 8, 3, 6, 3, 11, 1, 1, 7, 1, 8, 2, 0, 11, 8, 6, 6, 7, 6, 1, 7, 4, 7, 4, 8, 5, 4, 5, 8, 2], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 3, "fullLoad": false, "added": 0, "win": 0}, "wash": {"start": "hot", "tokens": 3, "spins": 10, "lamps": [0, 0, 0, 0, 0], "added": 0, "freeSpins": [{"board": [1, 5, 4, 9, 9, 1, 1, 0, 3, 3, 5, 7, 6, 0, 8, 2, 2, 0, 1, 1, 0, 1, 7, 0, 2, 4, 5, 3, 1, 0], "lamps": [0, 0, 0, 0, 0], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 1, "refill": 1, "lamp": 2, "value": 2}, {"row": 4, "kind": "right", "dropped": 0, "refill": 4, "lamp": 2, "value": 2}], "after": [1, 5, 4, 1, 4, 1, 1, 0, 10, 10, 5, 7, 6, 3, 3, 2, 2, 0, 0, 8, 0, 1, 7, 1, 1, 4, 5, 3, 0, 2], "values": [0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 5, "reels": 3, "ways": 2, "mult": 4, "cells": [1, 8, 9, 10], "win": 40}], "tokens": 0, "fullLoad": false, "added": 0, "win": 40}, {"board": [0, 0, 3, 0, 3, 5, 1, 0, 1, 5, 5, 1, 1, 7, 2, 1, 0, 2, 2, 6, 5, 1, 1, 4, 0, 0, 2, 1, 1, 1], "lamps": [0, 0, 0, 2, 2], "meter": [], "lit": [], "shoves": [], "after": [0, 0, 3, 0, 3, 5, 1, 0, 1, 5, 5, 1, 1, 7, 2, 1, 0, 2, 2, 6, 5, 1, 1, 4, 0, 0, 2, 1, 1, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 0, "fullLoad": false, "added": 0, "win": 0}, {"board": [9, 1, 9, 1, 0, 0, 0, 3, 1, 2, 4, 0, 1, 4, 0, 1, 1, 3, 2, 2, 0, 0, 0, 0, 3, 3, 2, 0, 0, 2], "lamps": [0, 0, 0, 2, 2], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 3, "refill": 7, "lamp": 2, "value": 2}, {"row": 2, "kind": "right", "dropped": 0, "refill": 0, "lamp": 2, "value": 2}], "after": [7, 1, 0, 1, 0, 10, 0, 10, 1, 2, 0, 0, 3, 4, 0, 4, 1, 1, 2, 2, 1, 0, 3, 0, 3, 0, 2, 0, 0, 2], "values": [0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 18, "mult": 30, "cells": [2, 4, 5, 6, 7, 10, 11, 14], "win": 300}], "tokens": 0, "fullLoad": false, "added": 0, "win": 300}, {"board": [9, 0, 0, 3, 0, 5, 1, 0, 1, 0, 2, 0, 1, 0, 0, 0, 1, 1, 1, 3, 2, 1, 3, 3, 3, 0, 1, 1, 7, 0], "lamps": [2, 0, 2, 2, 2], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 0, "refill": 0, "lamp": 3, "value": 3}], "after": [0, 0, 0, 3, 0, 10, 1, 0, 1, 0, 5, 0, 1, 0, 0, 2, 1, 1, 1, 3, 0, 1, 3, 3, 3, 2, 1, 1, 7, 0], "values": [0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 36, "mult": 60, "cells": [0, 1, 2, 4, 5, 7, 9, 11, 13, 14], "win": 600}], "tokens": 0, "fullLoad": false, "added": 0, "win": 600}, {"board": [6, 1, 4, 6, 3, 3, 7, 5, 4, 0, 1, 1, 1, 1, 2, 0, 5, 5, 11, 11, 1, 1, 1, 1, 2, 0, 0, 0, 5, 6], "lamps": [3, 0, 2, 2, 2], "meter": [], "lit": [], "shoves": [], "after": [6, 1, 4, 6, 3, 3, 7, 5, 4, 0, 1, 1, 1, 1, 2, 0, 5, 5, 11, 11, 1, 1, 1, 1, 2, 0, 0, 0, 5, 6], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 2, "fullLoad": false, "added": 0, "win": 0}, {"board": [1, 6, 8, 1, 9, 5, 2, 1, 1, 0, 0, 1, 0, 5, 2, 2, 5, 8, 1, 3, 1, 2, 5, 0, 0, 0, 3, 1, 11, 2], "lamps": [3, 0, 2, 2, 2], "meter": [], "lit": [], "shoves": [{"row": 4, "kind": "right", "dropped": 2, "refill": 4, "lamp": 3, "value": 3}], "after": [1, 6, 8, 1, 4, 5, 2, 1, 1, 10, 0, 1, 0, 5, 0, 2, 5, 8, 1, 2, 1, 2, 5, 0, 3, 0, 3, 1, 11, 0], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 6, "mult": 10, "cells": [0, 3, 7, 8, 9, 11, 18, 20, 27], "win": 100}], "tokens": 1, "fullLoad": false, "added": 0, "win": 100}, {"board": [6, 0, 9, 1, 0, 6, 4, 4, 5, 1, 5, 4, 1, 0, 5, 2, 3, 4, 3, 1, 4, 1, 11, 4, 3, 4, 4, 3, 8, 1], "lamps": [3, 0, 2, 2, 3], "meter": [], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 3, "refill": 3, "lamp": 3, "value": 3}], "after": [6, 0, 3, 1, 0, 6, 4, 10, 5, 1, 5, 4, 4, 0, 5, 2, 3, 1, 3, 1, 4, 1, 4, 4, 3, 4, 4, 11, 8, 1], "values": [0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 3, "ways": 2, "mult": 6, "cells": [1, 4, 7, 13], "win": 60}], "tokens": 1, "fullLoad": false, "added": 0, "win": 60}, {"board": [9, 9, 8, 9, 5, 3, 1, 4, 1, 5, 3, 0, 1, 0, 1, 5, 0, 7, 1, 0, 1, 4, 2, 0, 0, 0, 0, 6, 4, 5], "lamps": [3, 0, 3, 2, 3], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 0, "refill": 0, "lamp": 4, "value": 4}, {"row": 1, "kind": "right", "dropped": 0, "refill": 3, "lamp": 2, "value": 2}, {"row": 3, "kind": "right", "dropped": 4, "refill": 1, "lamp": 3, "value": 3}], "after": [0, 3, 8, 1, 5, 10, 10, 4, 10, 5, 3, 1, 1, 1, 1, 3, 0, 7, 0, 0, 5, 0, 2, 1, 0, 1, 4, 6, 0, 5], "values": [0, 0, 0, 0, 0, 4, 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 3, "ways": 12, "mult": 36, "cells": [3, 5, 6, 8, 11, 12, 13, 14], "win": 360}, {"symbol": 3, "reels": 4, "ways": 3, "mult": 9, "cells": [1, 5, 6, 8, 10, 15], "win": 90}], "tokens": 0, "fullLoad": false, "added": 0, "win": 450}, {"board": [0, 5, 4, 9, 2, 4, 4, 4, 0, 1, 6, 4, 1, 8, 1, 2, 1, 0, 5, 1, 2, 0, 2, 0, 0, 0, 2, 0, 1, 0], "lamps": [4, 2, 3, 3, 3], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 1, "refill": 5, "lamp": 4, "value": 4}], "after": [0, 5, 4, 5, 2, 4, 4, 4, 10, 1, 6, 4, 1, 0, 1, 2, 1, 0, 8, 1, 2, 0, 2, 5, 0, 0, 2, 0, 0, 0], "values": [0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 8, "mult": 32, "cells": [0, 8, 13, 17, 21, 24, 25, 27, 28, 29], "win": 320}, {"symbol": 4, "reels": 3, "ways": 4, "mult": 7, "cells": [2, 5, 6, 7, 8, 11], "win": 70}], "tokens": 0, "fullLoad": false, "added": 0, "win": 390}, {"board": [1, 3, 9, 9, 0, 2, 0, 6, 1, 0, 1, 7, 1, 0, 3, 0, 5, 5, 3, 3, 0, 8, 1, 1, 0, 8, 4, 4, 0, 0], "lamps": [4, 2, 3, 4, 3], "meter": [], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 4, "refill": 0, "lamp": 4, "value": 4}, {"row": 3, "kind": "right", "dropped": 0, "refill": 2, "lamp": 5, "value": 5}], "after": [1, 3, 0, 2, 0, 2, 0, 10, 10, 0, 1, 7, 6, 1, 3, 0, 5, 1, 0, 3, 0, 8, 5, 3, 0, 8, 4, 1, 1, 0], "values": [0, 0, 0, 0, 0, 0, 0, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 4, "ways": 4, "mult": 18, "cells": [0, 7, 8, 10, 13, 17], "win": 180}, {"symbol": 3, "reels": 5, "ways": 2, "mult": 9, "cells": [1, 7, 8, 14, 19, 23], "win": 90}], "tokens": 0, "fullLoad": false, "added": 0, "win": 270}], "win": 2210}, "win": 2210, "spinWin": 0, "washWin": 2210, "end": "wash", "fullLoad": false, "capped": false}
+                shove_chance_spin:
+                  summary: "Lucky Token misses its printed chance: one spin with fewer than 3 tokens"
+                  value:
+                    round_id: 9a1d3e75-6c08-4b42-8f9e-5a2b7d0c4e16
+                    mode: chance
+                    bet: 100
+                    cost: 3702
+                    payout: 20
+                    balance: 9996318
+                    script: {"mode": "chance", "spin": {"board": [1, 6, 2, 1, 1, 2, 1, 1, 2, 3, 8, 0, 5, 2, 5, 3, 3, 6, 6, 3, 4, 4, 0, 8, 4, 0, 2, 5, 1, 2], "lamps": null, "meter": [], "lit": [], "shoves": [], "after": [1, 6, 2, 1, 1, 2, 1, 1, 2, 3, 8, 0, 5, 2, 5, 3, 3, 6, 6, 3, 4, 4, 0, 8, 4, 0, 2, 5, 1, 2], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 2, "reels": 3, "ways": 2, "mult": 2, "cells": [2, 5, 8, 13], "win": 20}], "tokens": 0, "fullLoad": false, "added": 0, "win": 20}, "wash": null, "win": 20, "spinWin": 20, "washWin": 0, "end": "spin", "fullLoad": false, "capped": false}
+                shove_bonus:
+                  summary: "A bought Hot Wash: its trigger lands 3 tokens and wins nothing, then 10 spins with every lamp off"
+                  value:
+                    round_id: 5f8b2d61-0a4e-4c39-9d7b-3e6a1c8f0b24
+                    mode: bonus
+                    bet: 100
+                    cost: 18329
+                    payout: 2460
+                    balance: 9984131
+                    script: {"mode": "bonus", "spin": {"board": [3, 6, 6, 0, 3, 1, 4, 2, 1, 7, 0, 8, 5, 8, 11, 0, 3, 4, 6, 11, 1, 4, 11, 1, 7, 8, 8, 8, 8, 8], "lamps": null, "meter": [], "lit": [], "shoves": [], "after": [3, 6, 6, 0, 3, 1, 4, 2, 1, 7, 0, 8, 5, 8, 11, 0, 3, 4, 6, 11, 1, 4, 11, 1, 7, 8, 8, 8, 8, 8], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 3, "fullLoad": false, "added": 0, "win": 0}, "wash": {"start": "hot", "tokens": 3, "spins": 10, "lamps": [0, 0, 0, 0, 0], "added": 0, "freeSpins": [{"board": [4, 1, 8, 3, 9, 3, 4, 1, 2, 1, 0, 4, 0, 0, 1, 0, 8, 3, 2, 1, 8, 8, 1, 7, 1, 1, 8, 0, 5, 8], "lamps": [0, 0, 0, 0, 0], "meter": [], "lit": [], "shoves": [{"row": 4, "kind": "right", "dropped": 8, "refill": 1, "lamp": 2, "value": 2}], "after": [4, 1, 8, 3, 1, 3, 4, 1, 2, 10, 0, 4, 0, 0, 1, 0, 8, 3, 2, 1, 8, 8, 1, 7, 1, 1, 8, 0, 5, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 16, "mult": 24, "cells": [1, 4, 7, 9, 14, 19, 22, 24, 25, 29], "win": 240}, {"symbol": 4, "reels": 3, "ways": 2, "mult": 3, "cells": [0, 6, 9, 11], "win": 30}], "tokens": 0, "fullLoad": false, "added": 0, "win": 270}, {"board": [0, 0, 7, 4, 2, 3, 6, 0, 1, 11, 0, 3, 8, 7, 0, 7, 2, 0, 8, 5, 1, 5, 4, 5, 1, 0, 0, 1, 5, 1], "lamps": [0, 0, 0, 0, 2], "meter": [], "lit": [], "shoves": [], "after": [0, 0, 7, 4, 2, 3, 6, 0, 1, 11, 0, 3, 8, 7, 0, 7, 2, 0, 8, 5, 1, 5, 4, 5, 1, 0, 0, 1, 5, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 4, "ways": 4, "mult": 4, "cells": [0, 1, 7, 10, 14, 17], "win": 40}], "tokens": 1, "fullLoad": false, "added": 0, "win": 40}, {"board": [0, 7, 9, 2, 1, 0, 0, 3, 2, 0, 5, 0, 0, 2, 1, 1, 1, 0, 5, 1, 0, 1, 0, 5, 1, 0, 1, 0, 8, 3], "lamps": [0, 0, 0, 0, 2], "meter": [], "lit": [], "shoves": [{"row": 2, "kind": "right", "dropped": 0, "refill": 1, "lamp": 2, "value": 2}], "after": [0, 7, 1, 2, 1, 0, 0, 10, 2, 0, 5, 0, 3, 2, 1, 1, 1, 0, 5, 1, 0, 1, 0, 5, 1, 0, 1, 0, 8, 3], "values": [0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 16, "mult": 20, "cells": [0, 5, 6, 7, 9, 11, 17, 20, 22, 25, 27], "win": 200}, {"symbol": 1, "reels": 6, "ways": 12, "mult": 24, "cells": [2, 4, 7, 14, 15, 16, 19, 21, 24, 26], "win": 240}, {"symbol": 2, "reels": 3, "ways": 2, "mult": 3, "cells": [3, 7, 8, 13], "win": 30}], "tokens": 0, "fullLoad": false, "added": 0, "win": 470}, {"board": [0, 9, 5, 0, 6, 0, 8, 1, 3, 0, 11, 0, 4, 0, 11, 2, 1, 3, 5, 1, 0, 2, 1, 0, 6, 1, 0, 1, 0, 3], "lamps": [0, 0, 2, 0, 2], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 0, "refill": 1, "lamp": 2, "value": 2}], "after": [0, 1, 5, 0, 6, 0, 10, 1, 3, 0, 11, 8, 4, 0, 11, 2, 0, 3, 5, 1, 0, 1, 1, 0, 6, 1, 2, 1, 0, 3], "values": [0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 12, "mult": 16, "cells": [0, 3, 5, 6, 9, 13, 16, 20, 23, 28], "win": 160}], "tokens": 2, "fullLoad": false, "added": 0, "win": 160}, {"board": [1, 2, 6, 1, 0, 0, 3, 0, 0, 3, 0, 6, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 5, 3, 6, 1, 0, 2, 4, 1], "lamps": [0, 2, 2, 0, 2], "meter": [], "lit": [], "shoves": [], "after": [1, 2, 6, 1, 0, 0, 3, 0, 0, 3, 0, 6, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 5, 3, 6, 1, 0, 2, 4, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 18, "mult": 18, "cells": [4, 5, 7, 8, 10, 12, 13, 17, 18, 21, 26], "win": 180}], "tokens": 0, "fullLoad": false, "added": 0, "win": 180}, {"board": [0, 3, 6, 0, 1, 5, 2, 3, 2, 1, 1, 0, 0, 5, 1, 1, 3, 1, 4, 2, 4, 1, 0, 0, 7, 0, 6, 1, 1, 4], "lamps": [0, 2, 2, 0, 2], "meter": [], "lit": [], "shoves": [], "after": [0, 3, 6, 0, 1, 5, 2, 3, 2, 1, 1, 0, 0, 5, 1, 1, 3, 1, 4, 2, 4, 1, 0, 0, 7, 0, 6, 1, 1, 4], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 8, "mult": 8, "cells": [4, 9, 10, 14, 15, 17, 21, 27, 28], "win": 80}], "tokens": 0, "fullLoad": false, "added": 0, "win": 80}, {"board": [3, 9, 9, 1, 3, 0, 3, 3, 0, 3, 8, 8, 1, 1, 6, 0, 1, 0, 1, 5, 0, 0, 0, 0, 0, 1, 0, 0, 7, 1], "lamps": [0, 2, 2, 0, 2], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "right", "dropped": 0, "refill": 2, "lamp": 3, "value": 3}, {"row": 2, "kind": "right", "dropped": 0, "refill": 1, "lamp": 3, "value": 3}], "after": [3, 2, 1, 1, 3, 0, 10, 10, 0, 3, 8, 3, 3, 1, 6, 0, 8, 1, 1, 5, 0, 1, 0, 0, 0, 1, 0, 0, 7, 1], "values": [0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 16, "mult": 48, "cells": [2, 3, 6, 7, 13, 17, 18, 21, 25, 29], "win": 480}, {"symbol": 3, "reels": 3, "ways": 12, "mult": 28, "cells": [0, 4, 6, 7, 9, 11, 12], "win": 280}], "tokens": 0, "fullLoad": false, "added": 0, "win": 760}, {"board": [3, 7, 2, 8, 9, 2, 11, 2, 11, 0, 1, 6, 3, 5, 0, 1, 3, 2, 1, 6, 3, 2, 0, 0, 1, 4, 5, 1, 0, 1], "lamps": [0, 3, 3, 0, 2], "meter": [], "lit": [], "shoves": [{"row": 4, "kind": "right", "dropped": 1, "refill": 5, "lamp": 3, "value": 3}], "after": [3, 7, 2, 8, 5, 2, 11, 2, 11, 10, 1, 6, 3, 5, 0, 1, 3, 2, 1, 0, 3, 2, 0, 0, 6, 4, 5, 1, 0, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 3, "reels": 5, "ways": 1, "mult": 3, "cells": [0, 9, 12, 16, 20], "win": 30}, {"symbol": 5, "reels": 3, "ways": 1, "mult": 3, "cells": [4, 9, 13], "win": 30}], "tokens": 2, "fullLoad": false, "added": 0, "win": 60}, {"board": [1, 4, 6, 1, 11, 1, 6, 6, 4, 0, 5, 0, 6, 1, 0, 8, 7, 0, 1, 5, 11, 6, 1, 0, 0, 7, 8, 5, 9, 6], "lamps": [0, 3, 3, 0, 3], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "left", "dropped": 1, "refill": 2, "lamp": 2, "value": 2}], "after": [1, 4, 6, 4, 11, 1, 6, 6, 1, 0, 5, 0, 6, 1, 0, 8, 7, 0, 0, 5, 11, 6, 1, 10, 0, 7, 8, 5, 2, 6], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 3, "ways": 2, "mult": 2, "cells": [0, 5, 8, 13], "win": 20}, {"symbol": 6, "reels": 3, "ways": 2, "mult": 2, "cells": [2, 6, 7, 12], "win": 20}], "tokens": 2, "fullLoad": false, "added": 0, "win": 40}, {"board": [0, 1, 0, 9, 6, 8, 0, 5, 0, 0, 0, 0, 7, 1, 0, 1, 6, 0, 1, 1, 0, 1, 4, 4, 5, 1, 1, 2, 5, 2], "lamps": [0, 3, 3, 2, 3], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 5, "refill": 1, "lamp": 3, "value": 3}], "after": [0, 1, 0, 1, 6, 8, 0, 5, 10, 0, 0, 0, 7, 0, 0, 1, 6, 0, 1, 1, 0, 1, 4, 1, 5, 1, 1, 2, 4, 2], "values": [0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 5, "ways": 24, "mult": 40, "cells": [0, 2, 6, 8, 9, 10, 11, 13, 14, 17, 20], "win": 400}], "tokens": 0, "fullLoad": false, "added": 0, "win": 400}], "win": 2460}, "win": 2460, "spinWin": 0, "washWin": 2460, "end": "wash", "fullLoad": false, "capped": false}
+                shove_boil:
+                  summary: "A bought Boil Wash: its trigger lands 4 tokens, then 12 spins with every lamp from x3"
+                  value:
+                    round_id: d3c7e9a2-8b16-4f50-a0d4-1e9b5c3f8a67
+                    mode: boil
+                    bet: 100
+                    cost: 28054
+                    payout: 12320
+                    balance: 9984266
+                    script: {"mode": "boil", "spin": {"board": [3, 1, 6, 0, 6, 4, 4, 5, 4, 1, 2, 8, 8, 11, 8, 1, 0, 11, 1, 0, 4, 4, 11, 7, 4, 8, 5, 8, 5, 11], "lamps": null, "meter": [], "lit": [], "shoves": [], "after": [3, 1, 6, 0, 6, 4, 4, 5, 4, 1, 2, 8, 8, 11, 8, 1, 0, 11, 1, 0, 4, 4, 11, 7, 4, 8, 5, 8, 5, 11], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 4, "fullLoad": false, "added": 0, "win": 0}, "wash": {"start": "boil", "tokens": 4, "spins": 12, "lamps": [3, 3, 3, 3, 3], "added": 0, "freeSpins": [{"board": [2, 0, 2, 1, 7, 1, 6, 1, 2, 6, 1, 1, 1, 8, 4, 1, 1, 1, 2, 2, 0, 0, 1, 4, 0, 7, 0, 3, 1, 5], "lamps": [3, 3, 3, 3, 3], "meter": [], "lit": [], "shoves": [], "after": [2, 0, 2, 1, 7, 1, 6, 1, 2, 6, 1, 1, 1, 8, 4, 1, 1, 1, 2, 2, 0, 0, 1, 4, 0, 7, 0, 3, 1, 5], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 18, "mult": 18, "cells": [3, 5, 7, 10, 11, 12, 15, 16, 17, 22, 28], "win": 180}], "tokens": 0, "fullLoad": false, "added": 0, "win": 180}, {"board": [4, 1, 7, 1, 9, 2, 0, 11, 2, 11, 6, 6, 1, 1, 1, 7, 5, 6, 1, 3, 0, 1, 1, 3, 1, 4, 0, 1, 9, 1], "lamps": [3, 3, 3, 3, 3], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "left", "dropped": 1, "refill": 2, "lamp": 4, "value": 4}, {"row": 4, "kind": "right", "dropped": 1, "refill": 2, "lamp": 4, "value": 4}], "after": [4, 1, 7, 2, 2, 2, 0, 11, 1, 10, 6, 6, 1, 1, 11, 7, 5, 6, 3, 1, 0, 1, 1, 10, 3, 4, 0, 1, 2, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 6, "ways": 24, "mult": 88, "cells": [1, 8, 9, 12, 13, 19, 21, 22, 23, 27, 29], "win": 880}], "tokens": 2, "fullLoad": false, "added": 0, "win": 880}, {"board": [0, 0, 8, 0, 1, 5, 0, 1, 1, 1, 1, 0, 0, 0, 4, 1, 7, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 5, 6], "lamps": [3, 3, 3, 4, 4], "meter": [], "lit": [], "shoves": [], "after": [0, 0, 8, 0, 1, 5, 0, 1, 1, 1, 1, 0, 0, 0, 4, 1, 7, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 5, 6], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 243, "mult": 243, "cells": [0, 1, 3, 6, 11, 12, 13, 17, 18, 19, 20, 21, 22, 25, 26, 27], "win": 2430}, {"symbol": 1, "reels": 5, "ways": 6, "mult": 6, "cells": [4, 7, 8, 9, 10, 15, 23, 24], "win": 60}], "tokens": 0, "fullLoad": false, "added": 0, "win": 2490}, {"board": [0, 0, 0, 9, 1, 1, 2, 1, 7, 1, 5, 0, 8, 4, 3, 1, 1, 0, 8, 6, 1, 7, 8, 1, 0, 1, 2, 1, 3, 1], "lamps": [3, 3, 3, 4, 4], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 3, "refill": 1, "lamp": 5, "value": 5}], "after": [0, 0, 0, 1, 1, 1, 2, 1, 10, 1, 5, 0, 8, 7, 3, 1, 1, 0, 4, 6, 1, 7, 8, 8, 0, 1, 2, 1, 1, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 5, "ways": 3, "mult": 15, "cells": [0, 1, 2, 8, 11, 17, 24], "win": 150}], "tokens": 0, "fullLoad": false, "added": 0, "win": 150}, {"board": [9, 9, 9, 9, 0, 0, 4, 0, 3, 4, 7, 1, 0, 1, 3, 4, 0, 0, 5, 2, 2, 0, 7, 5, 4, 2, 7, 0, 1, 1], "lamps": [3, 3, 3, 5, 4], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 2, "refill": 5, "lamp": 4, "value": 4}, {"row": 1, "kind": "right", "dropped": 7, "refill": 2, "lamp": 4, "value": 4}, {"row": 2, "kind": "right", "dropped": 0, "refill": 0, "lamp": 4, "value": 4}, {"row": 3, "kind": "right", "dropped": 1, "refill": 1, "lamp": 6, "value": 6}], "after": [5, 2, 0, 1, 0, 10, 10, 10, 10, 4, 0, 4, 0, 3, 3, 7, 1, 0, 1, 2, 4, 0, 0, 5, 4, 2, 0, 7, 5, 1], "values": [0, 0, 0, 0, 0, 4, 4, 4, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 32, "mult": 144, "cells": [2, 4, 5, 6, 7, 8, 10, 12, 17, 21, 22, 26], "win": 1440}], "tokens": 0, "fullLoad": false, "added": 0, "win": 1440}, {"board": [3, 1, 2, 9, 0, 0, 4, 2, 3, 0, 7, 1, 5, 1, 1, 1, 1, 2, 2, 7, 5, 2, 5, 1, 0, 1, 1, 2, 0, 1], "lamps": [4, 4, 4, 6, 4], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 0, "refill": 0, "lamp": 7, "value": 7}], "after": [3, 1, 2, 0, 0, 0, 4, 2, 10, 0, 7, 1, 5, 3, 1, 1, 1, 2, 1, 7, 5, 2, 5, 2, 0, 1, 1, 2, 1, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 4, "ways": 6, "mult": 42, "cells": [1, 8, 11, 14, 15, 16, 18], "win": 420}, {"symbol": 3, "reels": 3, "ways": 1, "mult": 7, "cells": [0, 8, 13], "win": 70}], "tokens": 0, "fullLoad": false, "added": 0, "win": 490}, {"board": [1, 0, 2, 1, 0, 0, 0, 0, 3, 2, 7, 1, 1, 1, 6, 1, 4, 0, 5, 0, 1, 1, 1, 2, 1, 1, 0, 5, 8, 2], "lamps": [4, 4, 4, 7, 4], "meter": [], "lit": [], "shoves": [], "after": [1, 0, 2, 1, 0, 0, 0, 0, 3, 2, 7, 1, 1, 1, 6, 1, 4, 0, 5, 0, 1, 1, 1, 2, 1, 1, 0, 5, 8, 2], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 0, "fullLoad": false, "added": 0, "win": 0}, {"board": [4, 1, 6, 1, 6, 1, 0, 0, 0, 0, 0, 3, 0, 0, 8, 1, 0, 0, 0, 3, 0, 1, 5, 7, 6, 5, 1, 5, 0, 0], "lamps": [4, 4, 4, 7, 4], "meter": [], "lit": [], "shoves": [], "after": [4, 1, 6, 1, 6, 1, 0, 0, 0, 0, 0, 3, 0, 0, 8, 1, 0, 0, 0, 3, 0, 1, 5, 7, 6, 5, 1, 5, 0, 0], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [], "tokens": 0, "fullLoad": false, "added": 0, "win": 0}, {"board": [0, 1, 0, 9, 6, 5, 1, 1, 5, 6, 0, 5, 1, 0, 0, 4, 8, 2, 1, 0, 0, 0, 5, 2, 0, 0, 0, 1, 4, 1], "lamps": [4, 4, 4, 7, 4], "meter": [], "lit": [], "shoves": [{"row": 3, "kind": "right", "dropped": 4, "refill": 1, "lamp": 8, "value": 8}], "after": [0, 1, 0, 1, 6, 5, 1, 1, 10, 6, 0, 5, 1, 5, 0, 4, 8, 2, 0, 0, 0, 0, 5, 1, 0, 0, 0, 1, 2, 1], "values": [0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 48, "mult": 384, "cells": [0, 2, 8, 10, 14, 18, 19, 20, 21, 24, 25, 26], "win": 3840}, {"symbol": 1, "reels": 3, "ways": 6, "mult": 20, "cells": [1, 3, 6, 7, 8, 12], "win": 200}], "tokens": 0, "fullLoad": false, "added": 0, "win": 4040}, {"board": [0, 0, 6, 0, 9, 8, 2, 2, 8, 1, 4, 0, 1, 1, 3, 0, 5, 2, 8, 0, 3, 3, 1, 2, 4, 0, 4, 1, 1, 3], "lamps": [4, 4, 4, 8, 4], "meter": [], "lit": [], "shoves": [{"row": 4, "kind": "right", "dropped": 3, "refill": 1, "lamp": 5, "value": 5}], "after": [0, 0, 6, 0, 1, 8, 2, 2, 8, 10, 4, 0, 1, 1, 1, 0, 5, 2, 8, 3, 3, 3, 1, 2, 0, 0, 4, 1, 1, 4], "values": [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 3, "mult": 15, "cells": [0, 1, 3, 9, 11, 15, 24, 25], "win": 150}, {"symbol": 1, "reels": 3, "ways": 3, "mult": 15, "cells": [4, 9, 12, 13, 14], "win": 150}], "tokens": 0, "fullLoad": false, "added": 0, "win": 300}, {"board": [9, 9, 4, 9, 3, 0, 3, 1, 1, 0, 11, 0, 7, 1, 3, 1, 3, 1, 4, 1, 1, 0, 2, 4, 1, 0, 5, 0, 4, 4], "lamps": [4, 4, 4, 8, 5], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 0, "refill": 3, "lamp": 5, "value": 5}, {"row": 1, "kind": "right", "dropped": 5, "refill": 0, "lamp": 5, "value": 5}, {"row": 3, "kind": "right", "dropped": 4, "refill": 0, "lamp": 9, "value": 9}], "after": [3, 0, 4, 0, 3, 10, 10, 1, 10, 0, 0, 3, 7, 1, 3, 11, 0, 1, 1, 1, 1, 3, 2, 4, 1, 1, 0, 0, 4, 4], "values": [0, 0, 0, 0, 0, 5, 5, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 0, "reels": 4, "ways": 8, "mult": 40, "cells": [1, 3, 5, 6, 8, 9, 10, 16], "win": 400}, {"symbol": 3, "reels": 3, "ways": 12, "mult": 76, "cells": [0, 4, 5, 6, 8, 11, 14], "win": 760}], "tokens": 1, "fullLoad": false, "added": 0, "win": 1160}, {"board": [5, 0, 7, 9, 1, 1, 1, 2, 3, 3, 2, 0, 1, 3, 7, 0, 0, 1, 0, 0, 0, 0, 0, 5, 1, 5, 9, 8, 3, 0], "lamps": [5, 5, 4, 9, 5], "meter": [], "lit": [], "shoves": [{"row": 1, "kind": "left", "dropped": 0, "refill": 3, "lamp": 6, "value": 6}, {"row": 3, "kind": "right", "dropped": 3, "refill": 1, "lamp": 10, "value": 10}], "after": [5, 1, 7, 1, 1, 1, 0, 2, 10, 3, 2, 0, 1, 3, 7, 0, 0, 1, 3, 0, 0, 10, 0, 0, 1, 5, 3, 8, 5, 0], "values": [0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 1, "reels": 5, "ways": 12, "mult": 99, "cells": [1, 3, 4, 5, 8, 12, 17, 21, 24], "win": 990}, {"symbol": 7, "reels": 3, "ways": 1, "mult": 10, "cells": [2, 8, 14], "win": 200}], "tokens": 0, "fullLoad": false, "added": 0, "win": 1190}], "win": 12320}, "win": 12320, "spinWin": 0, "washWin": 12320, "end": "wash", "fullLoad": false, "capped": false}
+                shove_hip:
+                  summary: "The Hip Spin: Dolores on reel 1 of every row, each row's lamp drawn, and reel 6 decides the squeezes"
+                  value:
+                    round_id: 4b0e6f13-2d8a-4c75-9e1b-6f3a0d7c2e98
+                    mode: hip
+                    bet: 100
+                    cost: 50000
+                    payout: 43670
+                    balance: 9993670
+                    script: {"mode": "hip", "spin": {"board": [9, 9, 9, 9, 9, 1, 1, 0, 2, 2, 2, 3, 1, 1, 8, 1, 0, 1, 0, 8, 0, 1, 7, 0, 0, 0, 1, 9, 0, 0], "lamps": [5, 4, 17, 8, 4], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 0, "refill": 0, "lamp": 6, "value": 6}, {"row": 1, "kind": "right", "dropped": 1, "refill": 6, "lamp": 5, "value": 5}, {"row": 2, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 18, "value": 1}, {"row": 3, "kind": "right", "dropped": 0, "refill": 0, "lamp": 9, "value": 9}, {"row": 4, "kind": "right", "dropped": 0, "refill": 2, "lamp": 5, "value": 5}], "after": [0, 6, 10, 0, 2, 10, 10, 10, 10, 10, 1, 1, 10, 2, 2, 2, 3, 10, 1, 8, 1, 0, 10, 0, 8, 0, 1, 10, 0, 0], "values": [0, 0, 1, 0, 0, 6, 5, 1, 9, 5, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0], "wins": [{"symbol": 0, "reels": 6, "ways": 180, "mult": 1461, "cells": [0, 2, 3, 5, 6, 7, 8, 9, 12, 17, 21, 22, 23, 25, 27, 28, 29], "win": 14610}, {"symbol": 1, "reels": 6, "ways": 120, "mult": 964, "cells": [2, 5, 6, 7, 8, 9, 10, 11, 12, 17, 18, 20, 22, 26, 27], "win": 9640}, {"symbol": 2, "reels": 6, "ways": 60, "mult": 512, "cells": [2, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 17, 22, 27], "win": 5120}, {"symbol": 3, "reels": 6, "ways": 10, "mult": 97, "cells": [2, 5, 6, 7, 8, 9, 12, 16, 17, 22, 27], "win": 970}, {"symbol": 4, "reels": 6, "ways": 5, "mult": 51, "cells": [2, 5, 6, 7, 8, 9, 12, 17, 22, 27], "win": 510}, {"symbol": 5, "reels": 6, "ways": 5, "mult": 51, "cells": [2, 5, 6, 7, 8, 9, 12, 17, 22, 27], "win": 1020}, {"symbol": 6, "reels": 6, "ways": 10, "mult": 97, "cells": [1, 2, 5, 6, 7, 8, 9, 12, 17, 22, 27], "win": 2910}, {"symbol": 7, "reels": 6, "ways": 5, "mult": 51, "cells": [2, 5, 6, 7, 8, 9, 12, 17, 22, 27], "win": 1530}, {"symbol": 8, "reels": 6, "ways": 20, "mult": 184, "cells": [2, 5, 6, 7, 8, 9, 12, 17, 19, 22, 24, 27], "win": 7360}], "tokens": 0, "fullLoad": false, "added": 0, "win": 43670}, "wash": null, "win": 43670, "spinWin": 43670, "washWin": 0, "end": "spin", "fullLoad": false, "capped": false}
+                shove_full_load:
+                  summary: "Chosen draws, not a likely round: the Hip Spin with Dolores on reel 6 of every row too. All five rows squeezed are the Full Load: the round wins the top prize, the cap, and ends"
+                  value:
+                    round_id: a8d25c07-3f9e-4b61-8c4a-0e7d2b5f9c13
+                    mode: hip
+                    bet: 100
+                    cost: 50000
+                    payout: 2500000
+                    balance: 12450000
+                    script: {"mode": "hip", "spin": {"board": [9, 9, 9, 9, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 9, 9, 9, 9], "lamps": [4, 4, 4, 4, 4], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 5, "value": 1}, {"row": 1, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 5, "value": 1}, {"row": 2, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 5, "value": 1}, {"row": 3, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 5, "value": 1}, {"row": 4, "kind": "squeeze", "dropped": null, "refill": null, "lamp": 5, "value": 1}], "after": [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "values": [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5], "wins": [], "tokens": 0, "fullLoad": true, "added": 0, "win": 0}, "wash": null, "win": 2500000, "spinWin": 0, "washWin": 0, "end": "fullLoad", "fullLoad": true, "capped": false}
+                shove_capped:
+                  summary: "Chosen draws, not a likely round: the Hip Spin with every lamp at x19 and crocodiles on reels 2 to 6. Its ways reach the cap, which ends the round"
+                  value:
+                    round_id: f1e4a8b3-6c2d-4a97-b5e0-9d3c7f1a2b46
+                    mode: hip
+                    bet: 100
+                    cost: 50000
+                    payout: 2500000
+                    balance: 12450000
+                    script: {"mode": "hip", "spin": {"board": [9, 9, 9, 9, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], "lamps": [19, 19, 19, 19, 19], "meter": [], "lit": [], "shoves": [{"row": 0, "kind": "right", "dropped": 8, "refill": 8, "lamp": 20, "value": 20}, {"row": 1, "kind": "right", "dropped": 8, "refill": 8, "lamp": 20, "value": 20}, {"row": 2, "kind": "right", "dropped": 8, "refill": 8, "lamp": 20, "value": 20}, {"row": 3, "kind": "right", "dropped": 8, "refill": 8, "lamp": 20, "value": 20}, {"row": 4, "kind": "right", "dropped": 8, "refill": 8, "lamp": 20, "value": 20}], "after": [8, 8, 8, 8, 8, 10, 10, 10, 10, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], "values": [0, 0, 0, 0, 0, 20, 20, 20, 20, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "wins": [{"symbol": 8, "reels": 6, "ways": 15625, "mult": 312500, "cells": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], "win": 2500000}], "tokens": 0, "fullLoad": false, "added": 0, "win": 2500000}, "wash": null, "win": 2500000, "spinWin": 2500000, "washWin": 0, "end": "capped", "fullLoad": false, "capped": true}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
@@ -4922,6 +5202,7 @@ components:
         rally: { $ref: '#/components/schemas/RallyRound' }
         bag: { $ref: '#/components/schemas/BagRound' }
         roll: { $ref: '#/components/schemas/RollRound' }
+        shove: { $ref: '#/components/schemas/ShoveRound' }
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Present only for a free round (see Free rounds), which has no bet transaction.
@@ -5340,6 +5621,23 @@ components:
           properties:
             spin: { type: integer, minimum: 0, multipleOf: 10, description: "What the normal spin won, its clusters and its pushes, the script's `spinWin`; 0 for a bought round." }
             snow_day: { type: integer, minimum: 0, multipleOf: 10, description: "What Snow Day won, the script's `snowDayWin`; `top` less `spinWin` on the Giant Snowman; 0 when it did not start." }
+    ShoveRound:
+      type: object
+      description: Shove rounds only; absent for other games.
+      required: [mode, bet, cost, win_x100]
+      properties:
+        mode: { $ref: '#/components/schemas/ShoveMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited, the bet transaction's `amount`; 0 for a free round.
+        win_x100:
+          type: object
+          description: The win split, in hundredths of the play amount; the Full Load's prize goes to the spin it came in (the first spin, or a free spin of the Hot Wash), so the two always add up to `script.win`. The payout is `floor(bet * (spin + wash) / 100)`.
+          required: [spin, wash]
+          properties:
+            spin: { type: integer, minimum: 0, multipleOf: 10, description: "What the round's first spin won, the script's `spinWin`; `top` when its five squeezes were the Full Load; 0 for a bought round." }
+            wash: { type: integer, minimum: 0, multipleOf: 10, description: "What the Hot Wash won, the script's `washWin`; `top` less `spinWin` on a Full Load in a free spin; 0 when it did not start." }
     HoldAndWinRound:
       type: object
       description: Hold-and-win rounds only; absent for other games.
@@ -5503,7 +5801,7 @@ components:
             reward's, and the reward is neither cancelled nor expired and has rounds left. Soonest `expires_at` first.
           items: { $ref: '#/components/schemas/OpenReward' }
         game:
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll and galton games only. The display model; `kind` tells the families apart.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove and galton games only. The display model; `kind` tells the families apart.
           oneOf:
             - $ref: '#/components/schemas/HoldAndWinGame'
             - $ref: '#/components/schemas/PayAnywhereGame'
@@ -5529,11 +5827,12 @@ components:
             - $ref: '#/components/schemas/RallyGame'
             - $ref: '#/components/schemas/BagGame'
             - $ref: '#/components/schemas/RollGame'
+            - $ref: '#/components/schemas/ShoveGame'
             - $ref: '#/components/schemas/GaltonGame'
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag and roll games only. The play amounts this session may use, smallest first: the
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll and shove games only. The play amounts this session may use, smallest first: the
             operator's minimum stake for the currency, then every amount of 1, 2 or 5 times a power of ten minor units
             above it, up to the maximum stake, at most 16 amounts in all. A scratch game's are instead the prices of its
             list for the session's currency (`game.prices`) that are inside the stake limits.
@@ -5542,10 +5841,10 @@ components:
           items: { $ref: '#/components/schemas/PositiveAmount' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag and roll games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, ignition, starfall, wall, hotlane, silver or gold round in this game and currency when it is in `bets`, otherwise the smallest.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll and shove games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, ignition, starfall, wall, hotlane, silver or gold round in this game and currency when it is in `bets`, otherwise the smallest.
         stake_limits:
           type: object
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
           required: [min, max]
           properties:
             min: { $ref: '#/components/schemas/PositiveAmount' }
@@ -5570,10 +5869,10 @@ components:
         request_id: { type: string, description: 'Idempotency key, unique per game session.' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag or roll round, which debits its `cost`; a scratch round's is a price on the game's list.
+          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll or shove round, which debits its `cost`; a scratch round's is a price on the game's list.
         mode:
           $ref: '#/components/schemas/RoundModeRequest'
-          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower, rally, bag and roll games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag and roll games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers, folds and tower games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds, ice, lift and bag games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only; `silver` and `gold` for scratch games only; `loud` and `heavy` for rings games only; `express`, `overtime` and `lastlap` for lane games only; `wide` and `chase` for herd games only; `ignition`, `run` and `mach` for needle games only; `megawatt` for lift games only; `magnum` for tower games only; `smash`, `championship` and `golden` for rally games only; `super` for bag games only; `headstart` and `giant` for roll games only.
+          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower, rally, bag, roll and shove games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag, roll and shove games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers, folds and tower games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds, ice, lift and bag games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only; `silver` and `gold` for scratch games only; `loud` and `heavy` for rings games only; `express`, `overtime` and `lastlap` for lane games only; `wide` and `chase` for herd games only; `ignition`, `run` and `mach` for needle games only; `megawatt` for lift games only; `magnum` for tower games only; `smash`, `championship` and `golden` for rally games only; `super` for bag games only; `headstart` and `giant` for roll games only; `chance`, `boil` and `hip` for shove games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -5593,7 +5892,7 @@ components:
           $ref: '#/components/schemas/GaltonRisk'
           description: Galton games only, required for them.
     GameRoundResponse:
-      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames`, `scratch`, `rings`, `lane`, `herd`, `needle`, `lift`, `tower`, `rally`, `bag`, `roll` or `galton`). Their required fields and scripts differ, so a response matches only its own."
+      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames`, `scratch`, `rings`, `lane`, `herd`, `needle`, `lift`, `tower`, `rally`, `bag`, `roll`, `shove` or `galton`). Their required fields and scripts differ, so a response matches only its own."
       anyOf:
         - $ref: '#/components/schemas/WeightedRoundResponse'
         - $ref: '#/components/schemas/HoldAndWinRoundResponse'
@@ -5620,6 +5919,7 @@ components:
         - $ref: '#/components/schemas/RallyRoundResponse'
         - $ref: '#/components/schemas/BagRoundResponse'
         - $ref: '#/components/schemas/RollRoundResponse'
+        - $ref: '#/components/schemas/ShoveRoundResponse'
         - $ref: '#/components/schemas/GaltonRoundResponse'
     WeightedRoundResponse:
       type: object
@@ -6024,6 +6324,22 @@ components:
         balance: { $ref: '#/components/schemas/Amount' }
         script: { $ref: '#/components/schemas/RollScript' }
         reward: { $ref: '#/components/schemas/RoundReward' }
+    ShoveRoundResponse:
+      type: object
+      required: [round_id, mode, bet, cost, payout, balance, script]
+      properties:
+        round_id: { type: string, description: 'For a fun round, an id for the client only: it is never recorded.' }
+        mode: { $ref: '#/components/schemas/ShoveMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited by the wallet bet; 0 for a free round.
+        payout:
+          $ref: '#/components/schemas/Amount'
+          description: The amount credited by the wallet win, `floor(bet * script.win / 100)`.
+        balance: { $ref: '#/components/schemas/Amount' }
+        script: { $ref: '#/components/schemas/ShoveScript' }
+        reward: { $ref: '#/components/schemas/RoundReward' }
     GaltonRoundResponse:
       type: object
       required: [round_id, bet, payout, balance, script]
@@ -6060,11 +6376,11 @@ components:
         multiplier: { type: integer, minimum: 0, maximum: 100000, description: "The table's multiplier for `slot`, in hundredths of the bet." }
     RoundMode:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum, smash, championship, golden, super, headstart, giant]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower, rally, bag and roll games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag and roll games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers, folds and tower games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds, ice, lift and bag games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games; `silver` and `gold` in scratch games; `loud` and `heavy` in rings games; `express`, `overtime` and `lastlap` in lane games; `wide` and `chase` in herd games; `ignition`, `run` and `mach` in needle games; `megawatt` in lift games; `magnum` in tower games; `smash`, `championship` and `golden` in rally games; `super` in bag games; `headstart` and `giant` in roll games (see Games).'
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum, smash, championship, golden, super, headstart, giant, chance, boil, hip]
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower, rally, bag, roll and shove games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag, roll and shove games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers, folds and tower games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds, ice, lift and bag games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games; `silver` and `gold` in scratch games; `loud` and `heavy` in rings games; `express`, `overtime` and `lastlap` in lane games; `wide` and `chase` in herd games; `ignition`, `run` and `mach` in needle games; `megawatt` in lift games; `magnum` in tower games; `smash`, `championship` and `golden` in rally games; `super` in bag games; `headstart` and `giant` in roll games; `chance`, `boil` and `hip` in shove games (see Games).'
     RoundModeRequest:
       type: string
-      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum, smash, championship, golden, super, headstart, giant, polish, rose]
+      enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum, smash, championship, golden, super, headstart, giant, chance, boil, hip, polish, rose]
       description: A round request's mode, a `RoundMode`. `polish` and `rose` are the former spellings of `charged` and `singularity` and mean the same in any round request; they are kept so that a request made before Foldline was renamed can be retried as it was sent. Clients send `charged` and `singularity`.
     Pots:
       type: array
@@ -6764,7 +7080,7 @@ components:
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag and roll games only. The play amounts a session in this currency offers, as
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll and shove games only. The play amounts a session in this currency offers, as
             `/game/open`'s `bets`; for a scratch game, the prices of its list for this currency inside the stake limits. A
             reward's `bet` for this game must be one of them.
           minItems: 1
@@ -6791,7 +7107,7 @@ components:
         rounds: { type: integer, minimum: 1, maximum: 1000, description: The number of free rounds. }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag or roll round's play amount.
+          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll or shove round's play amount.
         expires_at:
           type: string
           format: date-time
@@ -11245,6 +11561,245 @@ components:
     RollSymbol:
       type: integer
       description: "A symbol, by its id in the display model's `symbols` (0-4 the low items, 5-8 the high items, 9 Juni, 10 the flake, 11 the carrot)."
+      minimum: 0
+      maximum: 11
+
+    ShoveGame:
+      type: object
+      description: |
+        Shove only. What the client draws and explains, without the engine: the twelve symbols, the win table by run
+        length, each Hot Wash's start (the tokens that start it, its spins and every lamp's start), the retrigger, Lucky
+        Token's printed chance, the Hip Spin's lamps, the Full Load's prize, the cap and the prices. The board (6 reels by
+        5 rows), where Dolores lands, the hip check, the squeeze, the lamps, the Full Load meter and the Full Load are
+        rules of the family and have no fields (see Games). The weight sets, the Hip Spin's lamp weights and the limit on the Hot Wash's spins stay
+        on the server. Amounts (`pays`, `top`, `cap`, `costs`) are in hundredths of the play amount. The game's RTP is on
+        its game sheets.
+      required: [kind, id, version, name, symbols, pays, starts, retrigger, chance, hip, top, cap, costs]
+      properties:
+        kind: { type: string, const: shove }
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: "The game's version; rounds record it." }
+        name: { type: string }
+        symbols:
+          type: array
+          description: 'The twelve symbols, by id: 0 to 4 the lows, 5 to 8 the highs, 9 Dolores, 10 the wild (Dolores after a hip check), 11 the token (scatter).'
+          minItems: 12
+          maxItems: 12
+          items:
+            type: object
+            required: [id, key, name]
+            properties:
+              id: { $ref: '#/components/schemas/ShoveSymbol' }
+              key: { type: string }
+              name: { type: string }
+        pays:
+          type: array
+          description: 'Per paying symbol 0 to 8, what a way of 3, 4, 5 and 6 reels wins: entry `reels - 3`.'
+          minItems: 9
+          maxItems: 9
+          items: { type: array, minItems: 4, maxItems: 4, items: { type: integer, minimum: 10, multipleOf: 10 } }
+        starts:
+          type: object
+          description: "The Hot Wash ladder: a normal spin's tokens start the highest one they reach. `bonus` plays `hot` and `boil` plays `boil` from a trigger."
+          required: [hot, boil, tumble]
+          properties:
+            hot: { $ref: '#/components/schemas/ShoveStart' }
+            boil: { $ref: '#/components/schemas/ShoveStart' }
+            tumble: { $ref: '#/components/schemas/ShoveStart' }
+        retrigger:
+          type: object
+          description: "In the Hot Wash: `tokens` tokens or more in a free spin add `spins` spins."
+          required: [tokens, spins]
+          properties:
+            tokens: { type: integer, minimum: 1 }
+            spins: { type: integer, minimum: 0, maximum: 100 }
+        chance:
+          type: object
+          description: "Lucky Token's printed chance."
+          required: [wash]
+          properties:
+            wash: { type: integer, minimum: 0, maximum: 1000000, description: 'In 1,000,000: the chance a `chance` round starts the Hot Wash.' }
+        hip:
+          type: object
+          description: "The Hip Spin."
+          required: [lamps]
+          properties:
+            lamps:
+              type: array
+              description: "The lamps a row can draw in the Hip Spin, before its hip check; their weights stay on the server."
+              minItems: 1
+              items: { type: integer, minimum: 0, maximum: 100 }
+        top: { type: integer, minimum: 10, multipleOf: 10, description: "The Full Load's prize: the round's win becomes this. Always `cap`." }
+        cap: { type: integer, minimum: 10, multipleOf: 10, description: "The limit on a round's total win, the first spin and the Hot Wash together." }
+        costs:
+          type: object
+          description: 'What each mode but `base` (100) costs. A mode is offered only at play amounts where `bet * cost` is a multiple of 100 (see Games).'
+          required: [ante, chance, bonus, boil, hip]
+          properties:
+            ante: { type: integer, minimum: 1, maximum: 50000 }
+            chance: { type: integer, minimum: 1, maximum: 50000 }
+            bonus: { type: integer, minimum: 1, maximum: 50000 }
+            boil: { type: integer, minimum: 1, maximum: 50000 }
+            hip: { type: integer, minimum: 1, maximum: 50000 }
+    ShoveStart:
+      type: object
+      description: "One rung of the Hot Wash ladder."
+      required: [tokens, spins, lamp]
+      properties:
+        tokens: { type: integer, minimum: 1, maximum: 30, description: 'The tokens a normal spin needs for it, and the tokens a bought trigger lands.' }
+        spins: { type: integer, minimum: 1, maximum: 100, description: 'The spins it starts with.' }
+        lamp: { type: integer, minimum: 0, maximum: 100, description: 'Every row lamp as it starts: 0 off, or 2 and more.' }
+    ShoveScript:
+      type: object
+      description: |
+        One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
+        amount. Cells are `reel * 5 + row` on a board of 6 reels by 5 rows, row 0 at the top; symbols are the ids of the
+        display model's `symbols`. Every round has a first spin: in a `base` or `ante` round the normal spin, in `chance`
+        Lucky Token's spin (its trigger when it starts the Hot Wash), in `bonus` and `boil` the trigger, in `hip` the Hip
+        Spin. The Hot Wash follows when the normal spin's tokens start it, or at once in a bought round and a Lucky Token
+        that wins, unless the round has ended. `win` is `spinWin + washWin`, except on the Full Load, where it is `top`.
+      required: [mode, spin, wash, win, spinWin, washWin, end, fullLoad, capped]
+      properties:
+        mode: { $ref: '#/components/schemas/ShoveMode' }
+        spin:
+          $ref: '#/components/schemas/ShoveSpin'
+          description: "The round's first spin; a trigger lands the start's tokens and paying symbols, no Dolores, and wins nothing."
+        wash:
+          description: 'The Hot Wash; `null` when it did not start.'
+          oneOf:
+            - $ref: '#/components/schemas/ShoveWash'
+            - { type: 'null' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: '`spinWin + washWin`, at most `cap`; `top` on the Full Load instead.' }
+        spinWin: { type: integer, minimum: 0, multipleOf: 10, description: "What the first spin won, held to `cap`; 0 for a trigger and on the Full Load." }
+        washWin: { type: integer, minimum: 0, multipleOf: 10, description: "What the Hot Wash's free spins won, held to what was left under `cap`; 0 when it did not start. The Full Load's prize is not in it." }
+        end:
+          type: string
+          enum: [spin, wash, fullLoad, capped]
+          description: 'How the round ended: `spin` after its first spin, `wash` when the Hot Wash played its last spin, `fullLoad` on the Full Load, `capped` at the cap.'
+        fullLoad: { type: boolean, description: 'All five rows squeezed in one spin, or the fifth light of the Full Load meter on in a free spin: the round won `top`; `capped` is false.' }
+        capped: { type: boolean, description: 'A win brought the round to `cap`; `fullLoad` is false then.' }
+    ShoveSpin:
+      type: object
+      description: One spin, its hip checks and its wins.
+      required: [board, lamps, meter, lit, shoves, after, values, wins, tokens, fullLoad, added, win]
+      properties:
+        board: { $ref: '#/components/schemas/ShoveBoard' }
+        lamps:
+          description: "The five row lamps, from the top, before this spin's hip checks (0 off); `null` in a spin without lamps (a normal spin, a trigger, Lucky Token's spin). In the Hip Spin, the lamps drawn for it."
+          oneOf:
+            - { type: array, minItems: 5, maxItems: 5, items: { type: integer, minimum: 0 } }
+            - { type: 'null' }
+        meter:
+          type: array
+          description: "The rows, from the top, whose light on the Full Load meter was already on when this free spin landed (a squeeze in an earlier free spin of the wash turned it on). A light adds nothing to its row. Empty outside the Hot Wash. Free spin `n + 1`'s `meter` is free spin `n`'s `meter` and `lit` together."
+          maxItems: 5
+          uniqueItems: true
+          items: { type: integer, minimum: 0, maximum: 4 }
+        lit:
+          type: array
+          description: "The rows, from the top, whose light this free spin turned on: its squeezes of rows not in `meter`. Empty outside the Hot Wash."
+          maxItems: 5
+          uniqueItems: true
+          items: { type: integer, minimum: 0, maximum: 4 }
+        shoves:
+          type: array
+          description: Its hip checks, rows from the top.
+          maxItems: 5
+          items: { $ref: '#/components/schemas/ShoveShove' }
+        after:
+          $ref: '#/components/schemas/ShoveBoard'
+          description: 'The cells after every hip check: wilds where Dolores left them, refills in, no Dolores. The wins are on this board. On the Full Load every cell is the wild.'
+        values:
+          type: array
+          description: "Each cell's wild value on `after`, in cell order; 0 on a cell that is not wild. On the Full Load each cell carries its row's lamp (1 in a spin without lamps)."
+          minItems: 30
+          maxItems: 30
+          items: { type: integer, minimum: 0 }
+        wins:
+          type: array
+          description: 'Its wins by symbol, lowest first; none on the Full Load.'
+          maxItems: 9
+          items: { $ref: '#/components/schemas/ShoveWin' }
+        tokens: { type: integer, minimum: 0, maximum: 30, description: 'The tokens as they landed, counted before anything moves.' }
+        fullLoad: { type: boolean, description: 'The Full Load: five `squeeze` shoves in this spin, or in a free spin the fifth light of the meter on (`meter` and `lit` together hold all five rows). It is the round''s last spin.' }
+        added: { type: integer, minimum: 0, description: 'The free spins its tokens added; 0 outside the Hot Wash and when it ended the round.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "Its wins, held to what was left under `cap`; 0 on the Full Load." }
+    ShoveShove:
+      type: object
+      description: "One row's hip check."
+      required: [row, kind, dropped, refill, lamp, value]
+      properties:
+        row: { type: integer, minimum: 0, maximum: 4, description: 'The row, from the top.' }
+        kind:
+          type: string
+          enum: [right, left, squeeze]
+          description: '`right`: Dolores on the first reel, the row slid one cell right and the wild stands on the second reel; `left`: Dolores on the last reel, the mirror, the wild on the fifth; `squeeze`: Dolores on both, all six cells wild at x1 (in a free spin it turns on the row''s light on the Full Load meter if it is off).'
+        dropped:
+          description: 'The symbol pushed off the far edge into the basket; `null` in a squeeze.'
+          oneOf:
+            - $ref: '#/components/schemas/ShoveSymbol'
+            - { type: 'null' }
+        refill:
+          description: "The paying symbol that dropped into the emptied edge cell (never Dolores or a token); `null` in a squeeze."
+          oneOf:
+            - { type: integer, minimum: 0, maximum: 8 }
+            - { type: 'null' }
+        lamp: { type: integer, minimum: 0, description: "The row's lamp after this hip check (an unlit lamp lights at 2, a lit one adds 1); 0 in a spin without lamps." }
+        value: { type: integer, minimum: 1, description: 'The value of the wild it left: for `right` and `left` the lamp, or 1 without lamps; always 1 in a `squeeze` (all six wilds x1, while its `lamp` still climbs).' }
+    ShoveWin:
+      type: object
+      description: One paying symbol's ways.
+      required: [symbol, reels, ways, mult, cells, win]
+      properties:
+        symbol: { type: integer, minimum: 0, maximum: 8 }
+        reels: { type: integer, minimum: 3, maximum: 6, description: 'The run, from the first reel.' }
+        ways: { type: integer, minimum: 1, description: "The product of the run's cells per reel." }
+        mult: { type: integer, minimum: 1, description: 'The sum over every way of the run of the wild values on it, a way with no wild counting 1.' }
+        cells:
+          type: array
+          description: 'Every cell of the run holding the symbol or a wild, in cell order.'
+          minItems: 3
+          maxItems: 30
+          items: { $ref: '#/components/schemas/ShoveCell' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "`pays[symbol][reels - 3] * mult`, held to what was left under `cap`: the symbol that reaches the cap wins what was left, any after it 0." }
+    ShoveWash:
+      type: object
+      description: The Hot Wash, the Boil Wash or the Tumble Dry, free spin by free spin.
+      required: [start, tokens, spins, lamps, added, freeSpins, win]
+      properties:
+        start: { type: string, enum: [hot, boil, tumble], description: 'Which rung of `starts` it started on.' }
+        tokens: { type: integer, minimum: 1, description: 'The tokens that started it (a trigger: its start''s).' }
+        spins: { type: integer, minimum: 1, description: 'The spins it started with.' }
+        lamps:
+          type: array
+          description: 'The row lamps as it started, from the top; 0 off.'
+          minItems: 5
+          maxItems: 5
+          items: { type: integer, minimum: 0 }
+        added: { type: integer, minimum: 0, description: 'The spins retriggers added.' }
+        freeSpins:
+          type: array
+          description: "Every free spin it played, in order; each carries the lamps and the Full Load meter's lights before it, and the lights it turned on. Every light is off when it starts."
+          items: { $ref: '#/components/schemas/ShoveSpin' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "What its free spins won: the script's `washWin`." }
+    ShoveBoard:
+      type: array
+      description: 'A board: the symbol on every cell, in cell order.'
+      minItems: 30
+      maxItems: 30
+      items: { $ref: '#/components/schemas/ShoveSymbol' }
+    ShoveCell:
+      type: integer
+      description: A cell, `reel * 5 + row`.
+      minimum: 0
+      maximum: 29
+    ShoveMode:
+      type: string
+      enum: [base, ante, chance, bonus, boil, hip]
+      description: 'A shove round''s mode, one of `RoundMode`: `base` a normal spin, `ante` Dolores and tokens more often, `chance` Lucky Token (one spin with a printed chance to start the Hot Wash), `bonus` the Hot Wash and `boil` the Boil Wash at once, `hip` the Hip Spin.'
+    ShoveSymbol:
+      type: integer
+      description: "A symbol, by its id in the display model's `symbols` (0-4 the lows, 5-8 the highs, 9 Dolores, 10 the wild, 11 the token)."
       minimum: 0
       maximum: 11
 
