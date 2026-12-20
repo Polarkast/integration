@@ -7,12 +7,14 @@ export type LaunchRequest = {
 // What an operator does when a player opens a game: signed POST /v1/launch, then send the player to game_url.
 export async function launch(studioUrl: string, operatorId: string, secret: string, req: LaunchRequest): Promise<string> {
   const body = JSON.stringify(req); // sign exactly the bytes we send
+  const ts = String(Math.floor(Date.now() / 1000)); // signed with the body; refused once 300 s off Polarkast's clock
   const res = await fetch(new URL("/v1/launch", studioUrl), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-Operator-Id": operatorId,
-      "X-Signature": createHmac("sha256", secret).update(body).digest("hex"),
+      "X-Timestamp": ts,
+      "X-Signature": createHmac("sha256", secret).update(`${ts}.${body}`).digest("hex"),
     },
     body,
   });

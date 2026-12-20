@@ -6,7 +6,7 @@ Implements: [openapi.yaml](openapi.yaml), `POST /v1/launch`. The studio base URL
 Call it server-side when a player opens a game, with a valid session of that player.
 
 ## Request
-Headers: `Content-Type: application/json`, `X-Operator-Id`, `X-Signature` (see [signing.md](signing.md)).
+Headers: `Content-Type: application/json`, `X-Operator-Id`, `X-Timestamp`, `X-Signature` (see [signing.md](signing.md)).
 Body fields: `session_token`, `player_id`, `game_id`, `currency`, `language`, and optionally `brand`, `country`, `base_only`, `lobby_url` and `client`. Types and ranges are in the spec.
 
 - `brand`: for an operator that runs several brands behind one wallet URL. Ask your Polarkast contact to register each brand first. Polarkast then sends it as `brand` on every wallet call of that session ([wallet.md](wallet.md)). An operator without brands omits it.

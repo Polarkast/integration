@@ -12,9 +12,9 @@ Rules: money is integers in minor units; secrets come from configuration, never 
 ## Procedure
 1. Find where the codebase keeps players, balances, currency and sessions.
 2. Add `POST /wallet/authenticate`, `/wallet/balance`, `/wallet/bet`, `/wallet/win`, `/wallet/rollback` per `wallet.md` (a win may carry `reward_id`: a free round, see `freebets.md`).
-3. Verify `X-Signature` on the raw body before parsing, per `signing.md`.
+3. Verify `X-Signature` on the raw body of every wallet call before parsing, per `signing.md`.
 4. Store every money call by `transaction_id` atomically; replay, mismatch and rollback rules per `idempotency.md`. Use only the error codes of `errors.md`.
-5. Add the signed `POST /v1/launch` call per `launch.md`, configured from `POLARKAST_STUDIO_URL`, `POLARKAST_OPERATOR_ID` and `POLARKAST_SHARED_SECRET`.
+5. Add the signed `POST /v1/launch` call per `launch.md`, its `X-Timestamp` signed with the body per `signing.md`, configured from `POLARKAST_STUDIO_URL`, `POLARKAST_OPERATOR_ID` and `POLARKAST_SHARED_SECRET`.
 6. Start the wallet, create a conformance test player with at least 1000 minor units, a session token and a token of an expired session (expiry in the past), then run:
    `conformance --wallet-url <url> --session-token <token> --expired-session-token <token>` (secret from `POLARKAST_SHARED_SECRET`)
    Get the binary asset for your platform (`conformance-linux-x86_64`, `conformance-macos-arm64`, `conformance-windows-x86_64.exe`; none for an Intel Mac, build it there) from https://github.com/Polarkast/integration/releases/tag/conformance-latest (fallback: `cargo build --release -p conformance`).

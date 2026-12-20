@@ -11,7 +11,7 @@ A game's assets package: what you need to build the experience around the game i
 Figures (RTP, stakes, top prize) are not in it: take them from the catalog ([catalog.md](catalog.md)).
 
 ## Call it
-It is a GET, signed like the catalog ([signing.md](signing.md)): `X-Signature` is the HMAC-SHA256 of the empty body. Take `game_id` from `GET /v1/games`. Every listed game has a package, enabled for you or not; the test game `stub` has none (`NOT_AVAILABLE`), and an unknown `game_id` is `INVALID_REQUEST` ([errors.md](errors.md)).
+It is a GET, signed like the catalog ([signing.md](signing.md)): the body is empty, so sign the `X-Timestamp` value followed by `.`. Take `game_id` from `GET /v1/games`. Every listed game has a package, enabled for you or not; the test game `stub` has none (`NOT_AVAILABLE`), and an unknown `game_id` is `INVALID_REQUEST` ([errors.md](errors.md)).
 
 ## How often
 With the catalog, about once a day. A file's URL is named by its content and never changes what it serves, so cache files for good or copy them to your own storage; new art arrives as new URLs.
@@ -27,8 +27,9 @@ With the catalog, about once a day. A file's URL is named by its content and nev
 With placeholders for your values:
 
 ```sh
-SIG=$(printf '' | openssl dgst -sha256 -hmac "$POLARKAST_SHARED_SECRET" -hex | awk '{print $NF}')
-curl -s "$POLARKAST_STUDIO_URL/v1/games/four-star-dragons/assets" -H "X-Operator-Id: $POLARKAST_OPERATOR_ID" -H "X-Signature: $SIG"
+TS=$(date +%s)
+SIG=$(printf '%s.' "$TS" | openssl dgst -sha256 -hmac "$POLARKAST_SHARED_SECRET" -hex | awk '{print $NF}')
+curl -s "$POLARKAST_STUDIO_URL/v1/games/four-star-dragons/assets" -H "X-Operator-Id: $POLARKAST_OPERATOR_ID" -H "X-Timestamp: $TS" -H "X-Signature: $SIG"
 ```
 
 Done when the status is 200, `media` has a `logo` and opening its `url` shows the 4 Star Dragons logo.

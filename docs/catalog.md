@@ -6,7 +6,7 @@ Implements: [openapi.yaml](openapi.yaml), `GET /v1/games` and the schemas `Games
 The games Polarkast offers to import into your lobby, for your operator, ordered by `game_id`: name, category, RTP per round mode, platforms, free-round support, blocked countries, thumbnails and dates, and the stakes of each currency enabled for you. It moves no money and is safe to repeat. Field types, units and ranges are in the spec; rates are integers in basis points (9400 is 94.00%), never floats.
 
 ## Call it
-It is a GET, signed like every studio call ([signing.md](signing.md)): `X-Signature` is the HMAC-SHA256 of the empty body, so sign the empty string.
+It is a GET, signed like every studio call ([signing.md](signing.md)): the body is empty, so sign the `X-Timestamp` value followed by `.`.
 
 ## How often
 Sync it when you set up and then about once a day. The list changes when a game is added, retired or switched on or off for you, not between rounds. A game is never listed before Polarkast has its RTP.
@@ -21,11 +21,12 @@ Sync it when you set up and then about once a day. The list changes when a game 
 - `thumbnails` is enough for a lobby tile; for a game page, banners and clips take the game's assets package ([assets.md](assets.md)).
 
 ## Check
-With placeholders for your values, the signature of the empty body goes in the header and the response lists your games:
+With placeholders for your values, the timestamp and its signature go in the headers and the response lists your games:
 
 ```sh
-SIG=$(printf '' | openssl dgst -sha256 -hmac "$POLARKAST_SHARED_SECRET" -hex | awk '{print $NF}')
-curl -s "$POLARKAST_STUDIO_URL/v1/games" -H "X-Operator-Id: $POLARKAST_OPERATOR_ID" -H "X-Signature: $SIG"
+TS=$(date +%s)
+SIG=$(printf '%s.' "$TS" | openssl dgst -sha256 -hmac "$POLARKAST_SHARED_SECRET" -hex | awk '{print $NF}')
+curl -s "$POLARKAST_STUDIO_URL/v1/games" -H "X-Operator-Id: $POLARKAST_OPERATOR_ID" -H "X-Timestamp: $TS" -H "X-Signature: $SIG"
 ```
 
 Done when the status is 200 and `games` has `stub` with `rtp` 9600. The same call with a wrong signature returns 401 `INVALID_SIGNATURE` ([errors.md](errors.md)).

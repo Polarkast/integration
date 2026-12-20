@@ -1,6 +1,6 @@
 # Round lookup
 
-Implements: [openapi.yaml](openapi.yaml), `POST /v1/round`. Same base URL, `X-Operator-Id` and shared secret as launch ([launch.md](launch.md)); sign the body as in [signing.md](signing.md).
+Implements: [openapi.yaml](openapi.yaml), `POST /v1/round`. Same base URL, `X-Operator-Id` and shared secret as launch ([launch.md](launch.md)); sign it as in [signing.md](signing.md).
 
 ## When
 Call it server-side when you need to see a round: a support case, a back office that embeds a round page, or reconciliation of a transaction you are unsure about.

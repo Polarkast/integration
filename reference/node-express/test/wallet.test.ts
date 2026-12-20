@@ -176,7 +176,7 @@ test("win and rollback accepted with an expired session; bet and balance are not
   }
 });
 
-test("launch signs the exact body and returns game_url", async () => {
+test("launch signs the timestamp and the exact body and returns game_url", async () => {
   let seen: { headers: any; raw: string } | undefined;
   const stub = createServer((req, res) => {
     let raw = "";
@@ -193,7 +193,9 @@ test("launch signs the exact body and returns game_url", async () => {
     const req = { session_token: "sess_test", player_id: "player-42", game_id: "stub", currency: "EUR", language: "en" };
     assert.equal(await launch(base, "op_demo", SECRET, req), "https://play.example/g/stub?t=1");
     assert.equal(seen!.headers["x-operator-id"], "op_demo");
-    assert.equal(seen!.headers["x-signature"], sign(seen!.raw));
+    const ts = seen!.headers["x-timestamp"];
+    assert.ok(/^\d+$/.test(ts) && Math.abs(Number(ts) - Date.now() / 1000) < 60, ts);
+    assert.equal(seen!.headers["x-signature"], sign(`${ts}.${seen!.raw}`));
     assert.deepEqual(JSON.parse(seen!.raw), req);
   } finally {
     stub.close();
