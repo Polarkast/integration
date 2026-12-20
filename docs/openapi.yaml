@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Polarkast Game Provider API
-  version: 2.0.0
+  version: 2.1.0
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -1095,9 +1095,9 @@ info:
     starts at 1000000 minor units of it. Fun rounds use the CSPRNG and are not recorded: they never reach the money
     log or `/v1/round`. A fun session never becomes a money session; launch again without `mode` for real play.
     A fun session ends 30 minutes after its last request (`/game/open` or a round), and a server restart may end it
-    sooner; its `game_session_id` is then `INVALID_SESSION`. Rate limits: at most 600 fun launches a minute per
-    operator, and at most 5 rounds a second per fun session. A request over a limit gets `RATE_LIMITED` (HTTP 429)
-    and changes nothing; retry after a minute (launches) or a second (rounds).
+    sooner; its `game_session_id` is then `INVALID_SESSION`. Rate limit: at most 600 fun launches a minute per
+    operator. A launch over it gets `RATE_LIMITED` (HTTP 429) and changes nothing; retry after a minute. Rounds have
+    their own limits in every session, fun or real (see Limits).
 
     ## Limits
     - `/game/round` takes Polarkast under 20 ms at the 99th percentile, not counting the operator's wallet calls; each
@@ -1202,7 +1202,12 @@ info:
       0.5 KiB (99% under 0.9 KiB, the largest seen about 20 KiB), a `bonus` round 5.6 KiB (99% under 15 KiB, the
       largest seen about 24 KiB), a `bright` round 3.7 KiB (99% under 10 KiB), a `totality` round 7.7 KiB (99% under
       18 KiB, the largest seen about 28 KiB).
-    - Fun mode: the rate limits above.
+    - Fun mode: at most 600 fun launches a minute per operator (see Fun mode).
+    - `/game/round`, in every session, real or fun: at most 10 rounds a second per game session, and at most 30 rounds
+      a second per client IP address across all sessions. A round over either limit gets `RATE_LIMITED` (HTTP 429): it
+      is not played, no wallet call is made, nothing changes, and the client may retry after a second. A replay of a
+      `request_id` already answered is answered as before and does not count against either limit. `RATE_LIMITED`
+      always comes from Polarkast, never from a wallet.
 
     ## Transport
     - HTTPS only. Every request and response body is `application/json` (UTF-8). Every operation is `POST`, except
@@ -1263,6 +1268,9 @@ info:
 
     Version 2.0.0 changed the signature of requests to Polarkast from body-only to timestamp, `.` and body; the old
     form is refused. The wallet calls did not change.
+
+    Version 2.1.0 added round rate limits to every session (10 a second per game session, 30 a second per client IP;
+    fun sessions were limited to 5 before); a round over a limit is `RATE_LIMITED`.
 
     ## Idempotency
     Every money call (`bet`, `win`, `rollback`) is identified by its `transaction_id`, unique per operator across all
@@ -3433,8 +3441,8 @@ paths:
         court games, `thin` or `claws` outside ice games, `fuses` or `half` outside rivals games, and `hotlane`, `strikeroll`,
         `prolane`, `turkey` or `frontfour` outside frames games, `silver` or `gold` outside scratch games, `loud` or
         `heavy` outside rings games, `express`, `overtime` or `lastlap` outside lane games, `wide` or `chase` outside herd games, `ignition`, `run` or `mach` outside needle games, `megawatt` outside lift games, `magnum` outside tower games, `smash`, `championship` or `golden` outside rally games, `super` outside bag games, `headstart` or `giant` outside roll games, `chance`, `boil` or `hip` outside shove games, and `roar` or `tall` outside jump games are `INVALID_REQUEST`.
-        Fun sessions: the same, against the session's play-money balance with no wallet call; more than the fun round
-        rate limit is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
+        Fun sessions: the same, against the session's play-money balance with no wallet call. More rounds than the round
+        rate limits in Limits, in any session, is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
         reward's bet and `mode` `base` or absent. There is no wallet bet and the stake limits are not applied again;
         the kill switches are. Before a new `request_id` is taken, the round is refused with `INVALID_REQUEST` when the
@@ -12523,8 +12531,9 @@ components:
           the setting.
         - `OPERATOR_SUSPENDED` (403): launch, a new `/game/round` and `/v1/rewards`. Polarkast has suspended this operator. Fix: contact Polarkast; no
           launch succeeds until it is resumed. Rounds already open still settle through the wallet. Not retryable.
-        - `RATE_LIMITED` (429): fun mode only, from Polarkast; a wallet never returns it. More fun launches or fun
-          rounds than the limits in Fun mode; nothing changed. Fix: retry after a minute (launch) or a second (round).
+        - `RATE_LIMITED` (429): from Polarkast, in any session; a wallet never returns it. More fun launches than the
+          limit in Fun mode, or more rounds than the round limits in Limits (per game session or per client IP);
+          nothing changed and no wallet call was made. Fix: retry after a minute (launch) or a second (round).
           Retryable after that wait.
         - `INTERNAL_ERROR` (500, or 503 when unavailable): the receiver failed temporarily. Fix: the caller retries per
           the retry rules; the receiver must not have moved money, or must make a retry safe through idempotency.
@@ -12637,13 +12646,17 @@ components:
             operator_suspended:
               value: { error: { code: OPERATOR_SUSPENDED, message: 'This operator is suspended; contact Polarkast.' } }
     RateLimited:
-      description: '`RATE_LIMITED`, HTTP 429. Fun mode only.'
+      description: '`RATE_LIMITED`, HTTP 429. From Polarkast, in any session.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           examples:
-            fun_rounds:
-              value: { error: { code: RATE_LIMITED, message: 'More than 5 rounds a second in this fun session; wait a second and play again.' } }
+            session_rounds:
+              value: { error: { code: RATE_LIMITED, message: 'More than 10 rounds a second in this game session; wait a second and play again.' } }
+            ip_rounds:
+              value: { error: { code: RATE_LIMITED, message: 'More than 30 rounds a second from this IP address; wait a second and play again.' } }
+            fun_launches:
+              value: { error: { code: RATE_LIMITED, message: 'More than 600 fun launches a minute; retry after a minute.' } }
     Conflict:
       description: '`TRANSACTION_MISMATCH` or `TRANSACTION_ROLLED_BACK`, both HTTP 409.'
       content:
