@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Polarkast Game Provider API
-  version: 1.0.0
+  version: 2.0.0
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -1239,16 +1239,30 @@ info:
     between retries of a call. It is not part of the idempotency body comparison: a repeated `transaction_id` is
     judged on the other fields, as before. An operator without brands can ignore the field.
 
-    ## Signing (both directions, every request)
+    ## Signing
     Every request, from either side, carries the header `X-Signature`: the lowercase hex encoding (64 characters) of
-    HMAC-SHA256 computed over the exact raw bytes of the HTTP request body, keyed with the per-operator shared secret
-    (the secret's UTF-8 bytes, used as-is). Nothing else is signed: not the path, headers or query. The receiver
-    computes the HMAC over the raw bytes it received (before any JSON parsing), compares it in constant time, and
-    rejects a mismatch with `INVALID_SIGNATURE` before doing anything else. Responses are not signed.
-    Requests to `/v1/launch`, `/v1/round`, `/v1/games`, `/v1/games/{game_id}/assets`, `/v1/rewards` and
-    `/v1/rewards/cancel` also carry `X-Operator-Id` (issued by Polarkast) so the secret can be found. The two `GET`s
-    have no body, so their signature is the HMAC of zero bytes: the same value on every call, until the secret is
-    rotated. It grants only those reads.
+    HMAC-SHA256, keyed with the per-operator shared secret (the secret's UTF-8 bytes, used as-is). Nothing is signed
+    besides the bytes named below: not the path, other headers or query. The receiver computes the HMAC over the bytes
+    it received (before any JSON parsing), compares it in constant time, and rejects a mismatch with
+    `INVALID_SIGNATURE` before doing anything else. Responses are not signed. What the HMAC covers depends on the
+    direction.
+
+    Requests to Polarkast (`/v1/launch`, `/v1/round`, `/v1/games`, `/v1/games/{game_id}/assets`, `/v1/rewards` and
+    `/v1/rewards/cancel`) carry `X-Operator-Id` (issued by Polarkast, so the secret can be found) and `X-Timestamp`:
+    the current Unix time in whole seconds, decimal digits only (for example `1766188800`). `X-Signature` is the HMAC
+    over the `X-Timestamp` value exactly as sent, then the character `.`, then the exact raw bytes of the request body
+    (zero bytes for a `GET`). Polarkast checks the timestamp first, before the signature and before anything else, and
+    answers `INVALID_SIGNATURE` (401) when `X-Timestamp` is missing, is not decimal digits, or is more than 300
+    seconds before or after Polarkast's clock. The error message tells these apart from a wrong key. A request that
+    fails the timestamp check is never executed; to retry, sign again with a fresh timestamp. Keep the sender's clock
+    in step with NTP.
+
+    Requests from Polarkast (the wallet calls `/wallet/authenticate`, `/wallet/balance`, `/wallet/bet`, `/wallet/win`
+    and `/wallet/rollback`) carry no `X-Timestamp`. Their `X-Signature` is the HMAC over the exact raw bytes of the
+    request body only, as before.
+
+    Version 2.0.0 changed the signature of requests to Polarkast from body-only to timestamp, `.` and body; the old
+    form is refused. The wallet calls did not change.
 
     ## Idempotency
     Every money call (`bet`, `win`, `rollback`) is identified by its `transaction_id`, unique per operator across all
@@ -1344,7 +1358,7 @@ paths:
       operationId: launch
       summary: Get a game URL for a player session
       description: |
-        Called by the operator when a player opens a game. Requires `X-Operator-Id` and `X-Signature`.
+        Called by the operator when a player opens a game. Requires `X-Operator-Id`, `X-Timestamp` and `X-Signature`.
         Polarkast calls the operator's `/wallet/authenticate` with the `session_token`; if that fails, the wallet's
         error code is returned here with the same HTTP status (a wallet timeout or retryable failure becomes
         `INTERNAL_ERROR` 503). If the `currency` differs from the one `authenticate` returned, the result is
@@ -1365,6 +1379,12 @@ paths:
           description: Operator identifier issued by Polarkast. Selects the shared secret used to verify `X-Signature`.
           schema: { type: string }
           example: op_demo
+        - name: X-Timestamp
+          in: header
+          required: true
+          description: Current Unix time in whole seconds, decimal digits only. Signed with the body (see Signing); more than 300 seconds from Polarkast's clock is `INVALID_SIGNATURE`.
+          schema: { type: string, pattern: '^[0-9]+$' }
+          example: '1766188800'
       requestBody:
         required: true
         content:
@@ -1433,8 +1453,8 @@ paths:
       operationId: round
       summary: Look up a round and get a short-lived round page URL
       description: |
-        Called by the operator, for example from a back office or for reconciliation. Requires `X-Operator-Id` and
-        `X-Signature`, verified before the body is parsed. Send exactly one of `round_id` or `transaction_id`
+        Called by the operator, for example from a back office or for reconciliation. Requires `X-Operator-Id`,
+        `X-Timestamp` and `X-Signature`, verified before the body is parsed. Send exactly one of `round_id` or `transaction_id`
         (both, or neither, is `INVALID_REQUEST`); a `transaction_id` is resolved to the round it belongs to. A round or
         transaction that does not exist, or that belongs to another operator, is the same `INVALID_REQUEST` with the
         same message: an operator can read only its own rounds.
@@ -1580,6 +1600,12 @@ paths:
           description: Operator identifier issued by Polarkast. Selects the shared secret used to verify `X-Signature`.
           schema: { type: string }
           example: op_demo
+        - name: X-Timestamp
+          in: header
+          required: true
+          description: Current Unix time in whole seconds, decimal digits only. Signed with the body (see Signing); more than 300 seconds from Polarkast's clock is `INVALID_SIGNATURE`.
+          schema: { type: string, pattern: '^[0-9]+$' }
+          example: '1766188800'
       requestBody:
         required: true
         content:
@@ -1997,7 +2023,7 @@ paths:
       summary: The game catalog for this operator
       description: |
         Called by the operator to import Polarkast's games and keep them in sync, for example once a day. Requires
-        `X-Operator-Id` and `X-Signature`, the HMAC of the empty body (see Signing). Moves no money; safe to repeat.
+        `X-Operator-Id`, `X-Timestamp` and `X-Signature` (see Signing). Moves no money; safe to repeat.
         Lists every game Polarkast offers that has an RTP, whether or not it is enabled for this operator, ordered by
         `game_id`. Each RTP variant of a game is its own `game_id` with its own `rtp`. The RTP comes from the game's
         math, the same source its certification uses: a weighted game's from its outcome table, a hold-and-win,
@@ -2013,6 +2039,12 @@ paths:
           description: Operator identifier issued by Polarkast. Selects the shared secret used to verify `X-Signature`.
           schema: { type: string }
           example: op_demo
+        - name: X-Timestamp
+          in: header
+          required: true
+          description: Current Unix time in whole seconds, decimal digits only. Signed with the body (see Signing); more than 300 seconds from Polarkast's clock is `INVALID_SIGNATURE`.
+          schema: { type: string, pattern: '^[0-9]+$' }
+          example: '1766188800'
       responses:
         '200':
           description: The catalog.
@@ -2070,8 +2102,8 @@ paths:
       summary: A game's assets package
       description: |
         Called by the operator to build the experience around a game in its casino: a game page, a lobby tile, a
-        banner or a promotion in the game's own look. Requires `X-Operator-Id` and `X-Signature`, the HMAC of the empty
-        body (see Signing). Moves no money; safe to repeat. Answers for every game Polarkast serves, whether or not it
+        banner or a promotion in the game's own look. Requires `X-Operator-Id`, `X-Timestamp` and `X-Signature` (see
+        Signing). Moves no money; safe to repeat. Answers for every game Polarkast serves, whether or not it
         is enabled for this operator, so a page can be ready before the game is switched on; the sandbox's test game
         (`stub`) has no client and no package, which is `NOT_AVAILABLE`; an unknown `game_id` is `INVALID_REQUEST`.
         Sync it with the catalog, for example once a day: it changes only when
@@ -2091,6 +2123,12 @@ paths:
           description: Operator identifier issued by Polarkast. Selects the shared secret used to verify `X-Signature`.
           schema: { type: string }
           example: op_demo
+        - name: X-Timestamp
+          in: header
+          required: true
+          description: Current Unix time in whole seconds, decimal digits only. Signed with the body (see Signing); more than 300 seconds from Polarkast's clock is `INVALID_SIGNATURE`.
+          schema: { type: string, pattern: '^[0-9]+$' }
+          example: '1766188800'
       responses:
         '200':
           description: The game's assets package.
@@ -2130,7 +2168,7 @@ paths:
       operationId: createReward
       summary: Give a player free rounds
       description: |
-        Requires `X-Operator-Id` and `X-Signature`, verified before the body is parsed. Creates a reward (see Free
+        Requires `X-Operator-Id`, `X-Timestamp` and `X-Signature`, verified before the body is parsed. Creates a reward (see Free
         rounds), idempotent on `reward_id` (see Idempotency). Makes no wallet call: no money moves until a free round
         has been played. A repeat of a reward that exists returns it even if a setting has changed since. A new
         reward is refused, and nothing is created, when:
@@ -2146,6 +2184,12 @@ paths:
           description: Operator identifier issued by Polarkast. Selects the shared secret used to verify `X-Signature`.
           schema: { type: string }
           example: op_demo
+        - name: X-Timestamp
+          in: header
+          required: true
+          description: Current Unix time in whole seconds, decimal digits only. Signed with the body (see Signing); more than 300 seconds from Polarkast's clock is `INVALID_SIGNATURE`.
+          schema: { type: string, pattern: '^[0-9]+$' }
+          example: '1766188800'
       requestBody:
         required: true
         content:
@@ -2195,7 +2239,7 @@ paths:
       operationId: cancelReward
       summary: Cancel a reward before its first free round
       description: |
-        Requires `X-Operator-Id` and `X-Signature`, verified before the body is parsed. Cancels the reward: no free
+        Requires `X-Operator-Id`, `X-Timestamp` and `X-Signature`, verified before the body is parsed. Cancels the reward: no free
         round can start from it afterwards. Only before its first free round has started; after that it is
         `INVALID_REQUEST` and the reward is unchanged. Cancelling a cancelled reward returns it as it is. An unknown
         `reward_id`, or one of another operator, is `INVALID_REQUEST`. Works while the operator is suspended. Makes no
@@ -2207,6 +2251,12 @@ paths:
           description: Operator identifier issued by Polarkast. Selects the shared secret used to verify `X-Signature`.
           schema: { type: string }
           example: op_demo
+        - name: X-Timestamp
+          in: header
+          required: true
+          description: Current Unix time in whole seconds, decimal digits only. Signed with the body (see Signing); more than 300 seconds from Polarkast's clock is `INVALID_SIGNATURE`.
+          schema: { type: string, pattern: '^[0-9]+$' }
+          example: '1766188800'
       requestBody:
         required: true
         content:
@@ -5296,7 +5346,7 @@ components:
       type: apiKey
       in: header
       name: X-Signature
-      description: Lowercase hex HMAC-SHA256 (64 characters) of the raw request body, keyed with the per-operator shared secret. See Signing.
+      description: Lowercase hex HMAC-SHA256 (64 characters), keyed with the per-operator shared secret, over `X-Timestamp`, `.` and the raw body for requests to Polarkast, and over the raw body alone for wallet calls. See Signing.
   schemas:
     Id:
       type: string
@@ -12449,9 +12499,12 @@ components:
           be played (see Free rounds), or a number is not an integer literal (`100.0`, `1e2`).
           Fix: correct the request to match
           this spec. Not retryable.
-        - `INVALID_SIGNATURE` (401): `X-Signature` is missing or does not match the HMAC-SHA256 of the raw body. Fix:
-          sign the exact bytes sent, lowercase hex, with the shared secret for this operator; do not re-serialize the
-          JSON after signing. Not retryable.
+        - `INVALID_SIGNATURE` (401): on a request to Polarkast, `X-Timestamp` is missing, is not decimal digits or is
+          more than 300 seconds from Polarkast's clock, or `X-Signature` is missing or does not match the
+          HMAC-SHA256 of `X-Timestamp`, `.` and the raw body; on a wallet call, `X-Signature` is missing or does not
+          match the HMAC-SHA256 of the raw body. Fix: send a current `X-Timestamp` (and correct your clock if it is
+          off), then sign the exact bytes sent, lowercase hex, with the shared secret for this operator; do not
+          re-serialize the JSON after signing. Not retryable unchanged: a retry needs a new timestamp and signature.
         - `INVALID_SESSION` (403): authenticate, balance and bet only, never win or rollback. The session
           token is unknown, expired or does not belong to `player_id` (another player's valid token is this error). Fix: the operator issues a fresh session token and launches again. Not retryable.
         - `INSUFFICIENT_FUNDS` (402): bet only; balance is below the stake. Nothing was debited. Fix: the player
@@ -12516,6 +12569,14 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
           examples:
             bad_signature:
+              value: { error: { code: INVALID_SIGNATURE, message: 'X-Signature does not match HMAC-SHA256 of X-Timestamp, ".", and the raw body; sign the exact bytes you send with the shared secret and encode as lowercase hex.' } }
+            missing_timestamp:
+              value: { error: { code: INVALID_SIGNATURE, message: 'X-Timestamp is missing; send the current Unix time in whole seconds.' } }
+            malformed_timestamp:
+              value: { error: { code: INVALID_SIGNATURE, message: 'X-Timestamp is not a Unix time in whole seconds; send decimal digits only.' } }
+            stale_timestamp:
+              value: { error: { code: INVALID_SIGNATURE, message: 'X-Timestamp is more than 300 seconds from the server clock; check your clock and sign again with the current time.' } }
+            wallet_bad_signature:
               value: { error: { code: INVALID_SIGNATURE, message: 'X-Signature does not match HMAC-SHA256 of the raw body; sign the exact bytes you send with the shared secret and encode as lowercase hex.' } }
     InvalidSession:
       description: '`INVALID_SESSION`'
