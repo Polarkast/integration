@@ -3,6 +3,7 @@
 Everything an operator (or their coding agent) needs to integrate a casino with the Polarkast seamless-wallet API.
 
 - `docs/`: the integration docs and the API spec. Start at [`docs/llms.txt`](docs/llms.txt).
+- API changes and the date each takes effect: [`docs/changelog.md`](docs/changelog.md).
 - `conformance/`: the conformance CLI that tests your wallet the way Polarkast calls it.
 - `reference/node-express`: a working reference wallet. `reference/blank-node`: a blank operator backend to integrate into.
 

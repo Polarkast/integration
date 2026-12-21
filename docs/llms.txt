@@ -7,6 +7,7 @@
 
 - [index.md](index.md): the integration in five steps and what stays with humans.
 - [wallet.md](wallet.md): the five wallet endpoints, what each does with the money, which errors to return.
+- [changelog.md](changelog.md): every change to the API, newest first, with the date it takes effect; a breaking change is announced 14 days ahead.
 - [signing.md](signing.md): signing and verifying `X-Signature`.
 - [idempotency.md](idempotency.md): transaction ids, duplicates, rollbacks (unknown and late bets), retries from Polarkast.
 - [errors.md](errors.md): the closed list of error codes and when to return each.
