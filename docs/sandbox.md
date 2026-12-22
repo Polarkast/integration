@@ -67,7 +67,7 @@ curl -s https://sandbox.polarkast.tech/game/round -H 'Content-Type: application/
 # -> {"error":{"code":"INTERNAL_ERROR","message":"The bet did not complete and was rolled back; nothing was debited. ..."}}
 ```
 
-Check: your wallet received a `bet` and then a signed `rollback` naming it, and its balance is unchanged. The rollback shows in the client area's live feed, and Get started's rollback step is done. Get started reaches 7 / 7 once a passing conformance run from the client area (not only the CLI) is stored too ([conformance.md](conformance.md)).
+Check: your wallet received a `bet` and then a signed `rollback` naming it, and its balance is unchanged. The rolled-back bet shows in the client area's live feed (Rounds, newest first), though no round was played; search there by its `round_id` or `transaction_id` and open it to see the bet and the rollback with their state. Get started's rollback step is done. Get started reaches 7 / 7 once a passing conformance run from the client area (not only the CLI) is stored too ([conformance.md](conformance.md)).
 
 ## 6. Play 4 Star Dragons
 Launch `four-star-dragons` as in step 4 with `"game_id":"four-star-dragons"` and open `game_url` in a browser: that is the real game, playing against your wallet. Without a browser, `/game/open` also returns the play amounts (`bets`) and the opening play amount (`bet`); then play a base round and a bought round (there is no `force_outcome` for this game):
