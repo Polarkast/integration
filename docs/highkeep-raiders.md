@@ -5,7 +5,7 @@ Implements: [openapi.yaml](openapi.yaml), sections Games and Fun mode. `game_id`
 ## The game
 A courtyard below a sandstone keep, 7 columns by 7 rows, that wins in clusters: five or more of one symbol touching side to side pay, clear, and new symbols drop in, as long as something pays. Nothing is wild and nothing scatters.
 
-Every winning cluster throws a boulder from a catapult outside the left wall. It flies as many cells as the cluster has symbols, in one of three directions (up-right, right, down-right), and bounces off the top, bottom and left walls. Each cell it passes becomes a multiplier spot that doubles on every further pass, and a cluster on spots wins its pay times the sum of the spots under it. A boulder that reaches the gate in the right wall smashes it and starts the raid: ten spins in which the spots stay. Each smash there doubles every spot and adds two spins, and the first widens the gate to three rows (spec: `RaidGame.gates`); from the third smash every winning cluster throws two boulders, and the fourth is Highkeep Falls, which doubles every spot again and makes every cell of the courtyard a spot. One round wins at most 50,000 times the play amount in total, and ends when it gets there.
+Every winning cluster throws a boulder from a catapult outside the left wall. It flies one cell fewer than the cluster has symbols, in one of three directions (up-right, right, down-right), and bounces off the top, bottom and left walls. Each cell it passes becomes a multiplier spot that doubles on every further pass, and a cluster on spots wins its pay times the sum of the spots under it. A boulder that reaches the gate in the right wall smashes it and starts the raid: ten spins in which the spots stay and the gate stands open, three rows wide (spec: `RaidGame.gates`). The smash that started it counts as its first. Each smash after it doubles every spot and adds two spins, and the fourth is Highkeep Falls, which doubles every spot again and makes every cell of the courtyard a spot; from then on every winning cluster throws two boulders. One round wins at most 50,000 times the play amount in total, and ends when it gets there.
 
 The player picks one of five modes:
 
@@ -13,11 +13,11 @@ The player picks one of five modes:
 |---|---|---|
 | `base` | Spin | One spin, and the raid when a boulder smashes the gate. |
 | `ante` | Loaded Catapult | The same, with more highs. |
-| `bonus` | The Raid | The raid at once. |
-| `gate` | Gate Down | The raid at once, with one smash already made and an opening throw's cells already spots. |
-| `keep` | Storm the Keep | The raid at once, with two smashes already made and two opening throws. |
+| `bonus` | The Raid | The raid at once, the gate open. |
+| `gate` | Cracked Gate | The same, with an opening throw's cells already spots. |
+| `keep` | Battering Ram | The raid at once, with two smashes already made and two opening throws. |
 
-The names in the second column are working names. Each bought mode opens on a real trigger, a board with no win and one boulder through the gate, which pays nothing. Each start's smashes and opening throws are in the display model (spec: `RaidGame.starts`). `GET /v1/games` has each mode's price (`cost_x100`) and RTP (`rtp`) ([catalog.md](catalog.md)).
+Each bought mode opens on a real trigger, a board with no win and one boulder through the gate, which pays nothing. Each start's smashes and opening throws are in the display model (spec: `RaidGame.starts`). `GET /v1/games` has each mode's price (`cost_x100`) and RTP (`rtp`) ([catalog.md](catalog.md)).
 
 ## What your wallet sees
 One `/wallet/bet` and one `/wallet/win` per round, like any game ([wallet.md](wallet.md)); a free round makes only the win. The `amount` of the `/wallet/bet` is the round's cost: the play amount for a base round, and the play amount times the mode's price for the others (spec: `RaidGame.costs`). Each of those is offered only at play amounts where its cost is a whole number of minor units, so the debit is never rounded (spec: section Games); Highkeep Raiders' prices are whole multiples of the play amount, so the cost is whole at every play amount. Your `stake_limits` apply to the cost, so the game offers each mode only at play amounts whose cost is within your limits: a `keep` round costs 450 times the play amount, so a large play amount may offer only the cheaper modes. The `amount` of the `/wallet/win` is what the round won, rounded down to a whole minor unit; 0 closes a round that won nothing, and every cluster and the whole of the raid are in that one win. Every round stands alone: nothing carries from one to the next, and no spot, smash or gate is kept for the player.
