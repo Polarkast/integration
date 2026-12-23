@@ -3460,6 +3460,12 @@ paths:
         real, signed `rollback` of that bet, nothing is debited, no round is kept and the `request_id` is free again.
         The response is the error of a bet that did not complete (`INTERNAL_ERROR`, "rolled back"), as for any
         rolled-back bet. It is `INVALID_REQUEST` for a non-sandbox operator, in a fun session and with `reward_id`.
+        `moment` (sandbox operators on the sandbox only) plays one of the game's saved moments, such as its top prize,
+        instead of a random round. The round is otherwise like any other: it costs what its `mode` costs, your wallet
+        gets the bet and the win, and a repeated `request_id` returns the stored result, whatever `moment` the repeat
+        carries. It is `INVALID_REQUEST`, before any wallet call, for a non-sandbox operator, on a server that is not
+        the sandbox, in a fun session, with `reward_id`, `force_outcome` or `force_rollback`, for a name the game does
+        not have, and for a moment of another `mode` (in a galton game, of other `rows` or `risk`).
         Hold-and-win games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode`
         is `base` (the default) or `buy`; the wallet bet is the round's `cost` (see Games). Nothing is kept between
         rounds: a base round starts from empty pots. The response carries the round's `script`: what the client
@@ -6603,6 +6609,9 @@ components:
         force_rollback:
           type: boolean
           description: Sandbox operators only, any game. Sends the bet, then rolls it back instead of playing (see Description). Refused with `reward_id` and in fun sessions.
+        moment:
+          $ref: '#/components/schemas/Id'
+          description: Sandbox operators on the sandbox only. The name of one of the game's saved moments, played instead of a random round (see Description). Refused with `reward_id`, `force_outcome` or `force_rollback` and in fun sessions.
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Optional. Plays one free round of this reward, one of `/game/open`'s `rewards` (see Free rounds).
