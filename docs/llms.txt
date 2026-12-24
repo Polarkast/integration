@@ -49,6 +49,7 @@
 - [highkeep-raiders.md](highkeep-raiders.md): the game Highkeep Raiders: what your wallet sees, play amounts, the five modes, clusters and tumbles, boulders from the catapult and the spots they paint, the gate, the raid and its smashes, Highkeep Falls, fun mode.
 - [neon-fates.md](neon-fates.md): the game Neon Fates: what your wallet sees, play amounts, the four modes, symbols that pay anywhere and tumbles, the Spindle and the threads that tie symbols into groups, the bonus, the top prize, fun mode.
 - [polarkast.md](polarkast.md): the game POLARKAST: what your wallet sees, play amounts, the five modes, clusters and tumbles, the ice lens that rolls round the board and lights its rows and columns, the Long Day, Midnight Sun, fun mode.
+- [crush-test.md](crush-test.md): the game CRUSH TEST: what your wallet sees, play amounts, the six modes, lines, the press that crushes a column into a wild slab worth its tons, the Live Show and its gauge, the Crush Test, the phone, the Phone Call, fun mode.
 - [fairground-gold.md](fairground-gold.md): the game Fairground Gold: what your wallet sees, fixed ticket prices per currency, the three tickets, the bonus games and the ticket ladder, fun mode.
 - [openapi.yaml](openapi.yaml): the spec. Consult it for every field, range and status.
 - [skills/integrate/SKILL.md](skills/integrate/SKILL.md): the same procedure as a skill.
