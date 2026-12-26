@@ -83,9 +83,9 @@ curl -s https://sandbox.polarkast.tech/game/round -H 'Content-Type: application/
 Check: after each round, your wallet's balance changed by exactly `-cost + payout`. Every base round starts from empty pots: its `script.potsBefore` is `[0,0,0,0]`. Details: [four-star-dragons.md](four-star-dragons.md).
 
 ## 7. Show a chosen moment
-In a sandbox operator's game you can play a chosen moment, such as the top prize, a big win or a bonus, instead of waiting for one. `four-star-dragons` and `showstopper` have them so far.
+In a sandbox operator's game you can play a chosen moment, such as the top prize, a big win or a bonus, instead of waiting for one. A game that has moments shows the button below; one without it has none yet.
 
-Launch the game as in step 4 for real play, add `&debug=1` to the `game_url` you get and open it in a browser. A **Moments** button appears at the top left. Pick a moment, then spin, or buy its bonus for one marked `buy`: the next round of that kind plays it, once. If that round is refused, for example for insufficient funds, the moment stays picked. There is no picker in fun mode, and free rounds cannot play a moment.
+Launch the game as in step 4 for real play, add `&debug=1` to the `game_url` you get and open it in a browser. A **Moments** button appears at the top left. Pick a moment, then spin, or buy its bonus for one marked `buy`, or do what the tool says for one marked `set` (in Quincunx: set the rows and the risk, then drop a ball): the next round of that kind plays it, once. If that round is refused, for example for insufficient funds, the moment stays picked. There is no picker in fun mode, and free rounds cannot play a moment.
 
 These are real sandbox rounds: your wallet gets the same signed `bet` and `win` calls as for any other, so the player needs the balance for the bet, and the rounds count in the sandbox's reports and statements. Without a browser, send `"moment":"top-prize"` with a base round (spec: `/game/round`).
 
