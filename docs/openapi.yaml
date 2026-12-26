@@ -51,7 +51,7 @@ info:
       the stake limits apply to it, the win is a whole number of hundredths of the play amount (`script.win`) never
       above `cap`, and the wallet win's `amount` is `floor(bet * script.win / 100)`. `buy` in a canals game is
       `INVALID_REQUEST`, as are `torrent`, `canal` and `flood` in any other game and `bonus` in a game that is not a canals,
-      offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block or table game.
+      offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table or gossip game.
 
       Canals: nothing carries from round to round. The board is 7 by 7. Five or more of one paying symbol touching
       side to side are a cluster; it pays by its size, clears, and the symbols above fall and new ones drop in, until
@@ -1223,7 +1223,7 @@ info:
       `amount` is the round's cost, the stake limits apply to it, the win is a whole number of hundredths of the play
       amount (`script.win`) never above `cap`, and the wallet win's `amount` is `floor(bet * script.win / 100)`. `buy` in
       a press game is `INVALID_REQUEST`, as are `call` in any other game and `spin` in a game that is not a
-      press, block or table game. A play amount whose largest possible win, `floor(bet * cap / 100)`, is above the largest amount a
+      press, block, table or gossip game. A play amount whose largest possible win, `floor(bet * cap / 100)`, is above the largest amount a
       wallet call carries (2^53 - 1 minor units) is `INVALID_REQUEST` in every mode, before anything is debited. A free
       round is a `base` round.
 
@@ -1263,7 +1263,7 @@ info:
       game's display model (`/game/open`), in hundredths of the play amount, and the same rules apply as for the games
       above: the wallet bet's `amount` is the round's cost, the stake limits apply to it, the win is a whole number of
       hundredths of the play amount (`script.win`) never above `cap`, and the wallet win's `amount` is
-      `floor(bet * script.win / 100)`. `buy` in a block game is `INVALID_REQUEST`, as is `last` in a game that is not a block or table game. A play
+      `floor(bet * script.win / 100)`. `buy` in a block game is `INVALID_REQUEST`, as is `last` in a game that is not a block, table or gossip game. A play
       amount whose largest possible win, `floor(bet * cap / 100)`, is above the largest amount a wallet call carries
       (2^53 - 1 minor units) is `INVALID_REQUEST` in every mode, before anything is debited. A free round is a `base`
       round.
@@ -1345,6 +1345,52 @@ info:
       A round never wins more than `cap`, normal spin, Banquet and Last Orders together: the stop that brings the total
       there wins what is left and ends the round, with no stop, no Banquet and no Last Orders after it.
 
+    - Gossip (`dont-tell-anyone`): the same play amount and `base` round, with the same five more modes as a block game.
+      `ante` is a normal spin drawn by its own weights, costing `bet * costs.ante / 100`; `spin` is a normal spin with a
+      rumour of at least three cells; `bonus` and `super` play the bonus, Word Gets Around, at once, as three and as five
+      telephones start it; `last` is its last spin, It Gets Out, alone. They cost `bet * costs.spin / 100` and so on. Every
+      mode but `base` is offered only at play amounts where that cost is a whole number of minor units
+      (`bet * costs.<mode>` a multiple of 100), so that the debit is never rounded; a round in another mode at any other
+      play amount is `INVALID_REQUEST`. The payout is rounded down to a whole minor unit: `script.win` is a multiple of 10,
+      so the payout is exact at play amounts that are multiples of 10 and can be up to one minor unit lower at others.
+      `costs` is in the game's display model (`/game/open`), in hundredths of the play amount, and the same rules apply as
+      for the games above: the wallet bet's `amount` is the round's cost, the stake limits apply to it, the win is a whole
+      number of hundredths of the play amount (`script.win`) never above `cap`, and the wallet win's `amount` is
+      `floor(bet * script.win / 100)`. `buy` in a gossip game is `INVALID_REQUEST`. A play amount whose largest possible
+      win, `floor(bet * cap / 100)`, is above the largest amount a wallet call carries (2^53 - 1 minor units) is
+      `INVALID_REQUEST` in every mode, before anything is debited. A free round is a `base` round.
+
+      Gossip: the whole round is decided at once, and nothing carries from round to round: nobody who knows is ever kept
+      for the player. It Gets Out is decided with the rest, so when the player starts it changes nothing. The board is 5
+      columns by 4 rows; a cell is `column * 4 + row`, row 0 at the top. Cells touch side to side, never by a corner.
+      Symbols 0 to 8 pay, 9 is wild (never on column 1), 10 is Yvonne and 11 the telephone, at most one a column. In the
+      bonus 12 stands for a cell that knew already and drew no symbol.
+      1. The board lands. Every Yvonne tells one group: cells of one paying symbol, as they landed, joined side to side. Of
+         the groups with a cell that touches hers she tells the largest, the one with the lowest cell when level, and none
+         without a paying symbol beside her. All of them are chosen on the landing, then told together. She and every cell
+         of her group know, and a cell that knows is wild whatever landed on it.
+      2. The cells that know and touch each other are one rumour. Its size is its number of cells.
+      3. Each of the 14 `lines` is read once, from column 1: 3, 4 or 5 alike in a row win. A wild or a cell that knows
+         stands for any paying symbol. A run of wilds alone may also be read as symbol 8; a line wins the better of the two
+         readings, the longer one when they are level. It wins its pay times the sum of the sizes of the rumours in its
+         run, each counted once, or times 1 without any.
+      4. Three or more telephones on a normal spin (`base`, `ante`, `spin`), counted as the board landed, start Word Gets
+         Around, unless the spin's own win reached `cap`. It plays `bonus.spins` spins drawn by its own weights, and opens
+         with as many cells that know, drawn, as `bonus.start` has for the telephones that started it.
+      5. A cell that knows in the bonus knows to its end, and draws no symbol. On every spin the board lands on the other
+         cells, the Yvonnes tell, then the rumour may spread: one drawn cell after another that touches one that knows comes
+         to know too. Then the lines are read. Every telephone that lands adds a spin, up to `bonus.maxSpins` in all.
+      6. It Gets Out ends every Word Gets Around, one that won nothing too. First 1 or more cells join, as the rumour
+         spreads. Then a board without Yvonnes and telephones lands on the cells that do not know, and the lines are read.
+      7. All twenty knowing in the bonus, by a Yvonne, the spread or the joins, is the top prize: the total becomes
+         `cap` and the round ends there. The spin on which the last one hears reads no lines; when the joins do it, no board
+         lands.
+      8. It Gets Out alone (`last`) draws the cells that know before the joins.
+      9. A bought bonus (`bonus`, `super`) carries the trigger landing natural play shows: exactly three or five
+         telephones, no Yvonne and no win. It pays nothing.
+      A round never wins more than `cap`, normal spin, Word Gets Around and It Gets Out together: the spin that brings the
+      total there wins what is left and ends the round, with no bonus or no last spin after it.
+
     - Quincunx (`galton-99`, family galton): a ball-drop original on a Galton board. A round is one step: the player picks a `bet`, a number of `rows`
       (8 to 16) and a `risk` (`low`, `medium` or `high`), and a ball drops down the board. Its path is drawn with the
       round: at each row it goes left or right, and the slot it lands in (the number of right steps, 0 to `rows`)
@@ -1405,8 +1451,8 @@ info:
     precision, the games, the number of rounds, the bet of each round and an expiry. The operator chooses the
     `reward_id`; it is unique per operator, and creating the same reward again is safe (see Idempotency).
     - The bet must be a valid stake for every game of the reward, in `GET /v1/games` terms: within the currency's
-      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block or table game, one of its `bets` (for a scratch game, a price on its list); in a
-      climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block or table game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
+      `min` and `max` and, for a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table or gossip game, one of its `bets` (for a scratch game, a price on its list); in a
+      climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table or gossip game its largest possible win must also fit a wallet call (see Games). The stake limits are checked
       when the reward is created; a later change to them does not affect a reward that exists.
     - The player plays the rounds in any of the reward's games, in a session of that player, currency and precision,
       until `expires_at`. `/game/open` lists the session's usable rewards and the game client plays one free round by
@@ -1548,6 +1594,9 @@ info:
       even on the largest possible round. A typical `base` round is about 0.3 KiB (99% under 1.2 KiB), a `last` round about
       5 KiB, one with a Banquet about 10 KiB (99% under 16 KiB) and a `super` round about 16 KiB (99% under 25 KiB); the
       largest seen about 36 KiB.
+    - A gossip `/game/round` response is bounded: at most 32 landings (a normal spin, 30 spins of Word Gets Around and It
+      Gets Out), each with a 20-cell board, at most 5 Yvonnes and 14 line wins, so under 64 KiB even on the largest
+      possible round.
     - A frames `/game/round` response is bounded: at most 1 base trigger spin, 2 base carry spins and 12 League Game spins
       (10 frames plus 2 Frame-10 fill rolls), each with a 20-cell board and at most 20 line wins, so under 16 KiB even on the
       largest possible round; a typical base round is under 0.5 KiB and a League Game round about 4 to 7 KiB.
@@ -1992,6 +2041,12 @@ paths:
         the normal spin with her stops and what it won, the Banquet starting from gongs or at once with the dishes served,
         each of its spins that served a dish, won or added spins, Last Orders with the dishes that joined, all eight
         served, the cap reached) and how to replay it, as for a folds round. Fun rounds are not recorded and are never
+        found.
+        A gossip round has `gossip` instead: its mode, play amount, the amount debited and the win split between the normal
+        spin and Word Gets Around with It Gets Out. Its page shows the same, the round's key moments (what Yvonne told on
+        the normal spin and what it won, Word Gets Around starting from telephones or at once with the cells that know, each
+        of its spins on which more came to know, that won or added spins, It Gets Out with the cells that joined, everyone
+        knowing, the cap reached) and how to replay it, as for a folds round. Fun rounds are not recorded and are never
         found.
         A free round (see Free rounds) has `reward_id`, no bet transaction, only its win, and a `cost` of 0.
       parameters:
@@ -2511,6 +2566,20 @@ paths:
                       bet: 100
                       cost: 100
                       win_x100: {banquet: 3420, spin: 20}
+                gossip:
+                  value:
+                    round_id: 5f7c3b1e-a084-4d29-8e6f-c913d5b2706a
+                    game_id: dont-tell-anyone
+                    round_url: 'https://play.polarkast.example/rounds/rt_e4c1ee739618d88d7f868b77f0c27f91'
+                    expires_at: '2026-01-15T10:15:00.000Z'
+                    transactions:
+                      - { transaction_id: de0e89ef-1f8a-4c6f-b1bb-4187e4b51010, kind: bet, amount: 100, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.120Z' }
+                      - { transaction_id: e7798c2d-5e91-4c5f-ad2c-0d9ed5102c80, kind: win, amount: 2360, currency: EUR, precision: 2, status: succeeded, created_at: '2026-01-15T10:00:00.290Z' }
+                    gossip:
+                      mode: base
+                      bet: 100
+                      cost: 100
+                      win_x100: {bonus: 2280, spin: 80}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/InvalidSignature' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -2526,7 +2595,7 @@ paths:
         Lists every game Polarkast offers that has an RTP, whether or not it is enabled for this operator, ordered by
         `game_id`. Each RTP variant of a game is its own `game_id` with its own `rtp`. The RTP comes from the game's
         math, the same source its certification uses: a weighted game's from its outcome table, a hold-and-win,
-        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block or table game's from the verified simulation of each mode, a galton game's from its
+        pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table or gossip game's from the verified simulation of each mode, a galton game's from its
         multiplier tables, the same for every table. A game without an RTP is not listed.
         `enabled` says whether this operator can launch the game now. `stakes` has one entry per currency enabled for
         the operator, with the limits `/v1/launch` and `/game/round` apply; a reward's `bet` must be valid in them (see
@@ -2801,11 +2870,11 @@ paths:
         and the currency's `currency_symbol` when Polarkast has configured one.
         A galton game carries its display model (`game`, with the multiplier tables) and the operator's `stake_limits`, but
         no `bets` or `bet`: its bet is free-form, any positive amount within the stake limits (see Games).
-        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block or table game it also carries what the client needs to draw the game without its
+        For a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table or gossip game it also carries what the client needs to draw the game without its
         engine: the display model (`game`), the play amounts this session may use (`bets`), the opening play amount
         (`bet`) and the operator's `stake_limits`, which apply to the amount a round debits.
         A bought or ante round is possible at a play amount whose cost is at most `stake_limits.max`, and a pay-anywhere
-        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block or table round in any mode but `base` (and an offers `rare` round) only where
+        ante round, a canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table or gossip round in any mode but `base` (and an offers `rare` round) only where
         its cost is a whole number of minor units (see Games).
         A session launched with `base_only: true` carries `base_only: true` and offers `base` rounds only: no other mode
         is possible in it (see Games).
@@ -3911,6 +3980,31 @@ paths:
                     server_seed_commitment: 9e1c7a4f3d0b6285a7f2e9c4d1b80536f8a3c6e07d92b4518c5fa0e3b7d62149
                     client_seed: polarkast
                     next_nonce: 0
+                gossip:
+                  value:
+                    game_session_id: 2d621b2f-106f-4769-9e05-9e6532a4515c
+                    player_id: player-42
+                    game_id: dont-tell-anyone
+                    currency: EUR
+                    precision: 2
+                    balance: 10000000
+                    currency_symbol: '€'
+                    game:
+                      id: "dont-tell-anyone"
+                      version: 1
+                      kind: "gossip"
+                      symbols: [{"key": "comb", "name": "Comb"}, {"key": "scissors", "name": "Scissors"}, {"key": "hairspray", "name": "Hairspray"}, {"key": "curler", "name": "Curler"}, {"key": "hedgehog", "name": "Hedgehog"}, {"key": "pelican", "name": "Pelican"}, {"key": "llama", "name": "Llama"}, {"key": "cow", "name": "Highland cow"}, {"key": "lion", "name": "Lion"}, {"key": "wild", "name": "Wild"}, {"key": "yvonne", "name": "Yvonne"}, {"key": "telephone", "name": "Telephone"}]
+                      pays: [[10, 30, 50], [10, 30, 70], [10, 40, 80], [10, 40, 90], [20, 60, 110], [30, 90, 160], [40, 100, 220], [50, 120, 300], [80, 160, 700]]
+                      lines: [[1, 1, 1, 1, 1], [2, 2, 2, 2, 2], [0, 0, 0, 0, 0], [3, 3, 3, 3, 3], [0, 1, 2, 1, 0], [3, 2, 1, 2, 3], [1, 0, 0, 0, 1], [2, 3, 3, 3, 2], [1, 2, 1, 2, 1], [2, 1, 2, 1, 2], [0, 0, 1, 2, 2], [3, 3, 2, 1, 1], [1, 2, 3, 2, 1], [2, 1, 0, 1, 2]]
+                      costs: {"ante": 300, "bonus": 10000, "last": 50000, "spin": 2500, "super": 27500}
+                      bonus: {"maxSpins": 30, "spins": 5, "start": {"3": 3, "4": 5, "5": 7}}
+                      cap: 5000000
+                    bets: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
+                    bet: 100
+                    stake_limits: { min: 10, max: 1000000 }
+                    server_seed_commitment: 42d41301adbb714a501609e52fe193ce22f8992a7895aa892ee4dce7d0ec21dc
+                    client_seed: polarkast
+                    next_nonce: 0
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403':
           description: '`INVALID_SESSION` or `NOT_AVAILABLE` (the game is blocked in the visitor''s country, or is blocked somewhere and the country is unknown), both HTTP 403.'
@@ -4201,6 +4295,14 @@ paths:
         Banquet's trigger landing, then every spin of the Banquet in the same way with the dishes it served and the ones
         on the table after it, Last Orders, then the win split (`baseWin`, `bonusWin`) and whether all eight were served
         or the round reached the cap. `force_outcome` is not available (`INVALID_REQUEST`).
+        Gossip games: `bet` is a play amount from the session's `bets` (otherwise `INVALID_REQUEST`) and `mode` is `base`
+        (the default), `ante`, `spin`, `bonus`, `super` or `last` (the last five only at play amounts where the cost is a
+        whole number of minor units, otherwise `INVALID_REQUEST`); the wallet bet is the round's `cost` (see Games), and
+        the stake limits apply to it. Nothing is kept between rounds. The response carries the whole round's `script`:
+        the normal spin with its board, what each Yvonne told and the lines it won, a bought bonus's trigger landing, then
+        every spin of Word Gets Around in the same way with the cells the rumour spread to and all that know after it, It
+        Gets Out, then the win split (`baseWin`, `bonusWin`) and whether all twenty know or the round reached the cap.
+        `force_outcome` is not available (`INVALID_REQUEST`).
         Galton games: `bet` is any positive amount within the stake limits, `rows` is an integer from 8 to
         16 and `risk` is `low`, `medium` or `high`; all three are required. A bet whose largest possible
         payout, `bet * 100000 / 100` rounded up, is above 2^53-1, a `rows` or `risk` outside that or missing, a `mode` other than `base`, `force_outcome` and `reward_id` are
@@ -4208,13 +4310,13 @@ paths:
         or `risk` is `TRANSACTION_MISMATCH`. The wallet bet is `bet`, the stake limits apply to it, and the round is
         one step: nothing is kept between rounds. The response carries the round's `script`: `rows`, `risk`, the ball's
         `path` and `slot` and the `multiplier`; `payout` is `bet * script.multiplier / 100`, rounded down or up by the round's rounding draw when not whole (see Games). On a provably fair operator it also carries `nonce`, the one this round used; with several balls in flight the order of responses is not the order of nonces.
-        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block or table game, `starfall`,
+        `ante` in any other game, `buy` in a weighted, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table or gossip game, `starfall`,
         `bright` or `totality` outside starbind games, `charged` or `singularity` outside folds games, `deep`
         outside folds, ice, lift and bag games, `wall`, `storm`, `balcony` or `lastflight` outside climb games, `counter` or `brink`
         outside lean games, `rich` or `loaded` outside merge games, `war` or `prime` outside auction games, `sun` outside
         court games, `thin` or `claws` outside ice games, `fuses` or `half` outside rivals games, and `hotlane`, `strikeroll`,
         `prolane`, `turkey` or `frontfour` outside frames games, `silver` or `gold` outside scratch games, `loud` or
-        `heavy` outside rings games, `express`, `overtime` or `lastlap` outside lane games, `wide` or `chase` outside herd games, `ignition`, `run` or `mach` outside needle games, `megawatt` outside lift games, `magnum` outside tower games, `smash`, `championship` or `golden` outside rally games, `super` outside bag, threads, press, block and table games, `headstart` or `giant` outside roll games, `chance`, `boil` or `hip` outside shove games, `roar` or `tall` outside jump games, `bumpers` or `pro` outside bounce games, `gate` or `keep` outside raid games, `early` or `double` outside lens games, `spin` outside press, block and table games, `call` outside press games, and `last` outside block and table games are `INVALID_REQUEST`.
+        `heavy` outside rings games, `express`, `overtime` or `lastlap` outside lane games, `wide` or `chase` outside herd games, `ignition`, `run` or `mach` outside needle games, `megawatt` outside lift games, `magnum` outside tower games, `smash`, `championship` or `golden` outside rally games, `super` outside bag, threads, press, block, table and gossip games, `headstart` or `giant` outside roll games, `chance`, `boil` or `hip` outside shove games, `roar` or `tall` outside jump games, `bumpers` or `pro` outside bounce games, `gate` or `keep` outside raid games, `early` or `double` outside lens games, `spin` outside press, block, table and gossip games, `call` outside press games, and `last` outside block, table and gossip games are `INVALID_REQUEST`.
         Fun sessions: the same, against the session's play-money balance with no wallet call. More rounds than the round
         rate limits in Limits, in any session, is `RATE_LIMITED`. A `reward_id` in a fun session is `INVALID_REQUEST`.
         Free rounds (see Free rounds): with `reward_id`, the round is one free round of that reward. `bet` must be the
@@ -4267,6 +4369,7 @@ paths:
               press_call: { value: { game_session_id: a36d0f92-5b8e-4c17-8e4a-f19c7b2d6053, request_id: r30, bet: 100, mode: call } }
               block_last: { value: { game_session_id: c1f84b6d-27e5-4390-a8b3-0d6e9f5c7a21, request_id: r31, bet: 100, mode: last } }
               table_spin: { value: { game_session_id: 7a4d0e93-b61c-48f2-9e57-d2c8a1f5b306, request_id: r32, bet: 100, mode: spin } }
+              gossip_last: { value: { game_session_id: 2d621b2f-106f-4769-9e05-9e6532a4515c, request_id: r32, bet: 100, mode: last } }
               free_round: { value: { game_session_id: 8e0f4a52-1c1b-4a53-9a55-0b6c1f2a7d10, request_id: r2, bet: 100, reward_id: welcome-42 } }
       responses:
         '200':
@@ -6223,6 +6326,46 @@ paths:
                     payout: 2640
                     balance: 9952640
                     script: {"mode": "last", "base": null, "trigger": null, "bonus": null, "last": {"served": [{"place": 0, "value": 1}, {"place": 1, "value": 1}, {"place": 3, "value": 2}, {"place": 6, "value": 1}], "joins": [{"place": 5, "value": 1}], "grid": [6, 1, 1, 1, 1, 7, 9, 5, 9, 2, 5, 9, 10, 9, 6, 2, 7, 9, 7, 2, 1, 0, 1, 5, 7], "turn": [{"wins": [{"line": 1, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 2, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 5, "symbol": 6, "count": 3, "multiplier": 1, "win": 30}, {"line": 6, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 11, "symbol": 6, "count": 3, "multiplier": 1, "win": 30}, {"line": 12, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 15, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 16, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 19, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}], "win": 200}, {"wins": [{"line": 0, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 6, "symbol": 1, "count": 4, "multiplier": 2, "win": 60}, {"line": 10, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 12, "symbol": 1, "count": 5, "multiplier": 1, "win": 50}, {"line": 17, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 18, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}], "win": 190}, {"wins": [{"line": 0, "symbol": 1, "count": 5, "multiplier": 1, "win": 50}, {"line": 5, "symbol": 6, "count": 4, "multiplier": 1, "win": 150}, {"line": 9, "symbol": 1, "count": 4, "multiplier": 2, "win": 60}, {"line": 11, "symbol": 6, "count": 3, "multiplier": 1, "win": 30}, {"line": 17, "symbol": 1, "count": 4, "multiplier": 1, "win": 30}, {"line": 18, "symbol": 1, "count": 4, "multiplier": 1, "win": 30}, {"line": 19, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}], "win": 370}, {"wins": [{"line": 1, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 5, "symbol": 6, "count": 3, "multiplier": 1, "win": 30}, {"line": 6, "symbol": 1, "count": 4, "multiplier": 2, "win": 60}, {"line": 11, "symbol": 6, "count": 4, "multiplier": 1, "win": 150}, {"line": 12, "symbol": 1, "count": 3, "multiplier": 2, "win": 40}, {"line": 15, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 19, "symbol": 1, "count": 5, "multiplier": 1, "win": 50}], "win": 370}, {"wins": [{"line": 0, "symbol": 1, "count": 3, "multiplier": 2, "win": 40}, {"line": 9, "symbol": 1, "count": 3, "multiplier": 2, "win": 40}, {"line": 10, "symbol": 1, "count": 3, "multiplier": 2, "win": 40}, {"line": 17, "symbol": 1, "count": 3, "multiplier": 2, "win": 40}, {"line": 18, "symbol": 1, "count": 3, "multiplier": 2, "win": 40}], "win": 200}, {"wins": [{"line": 2, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 5, "symbol": 6, "count": 4, "multiplier": 2, "win": 300}, {"line": 6, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 11, "symbol": 6, "count": 3, "multiplier": 2, "win": 60}, {"line": 12, "symbol": 1, "count": 5, "multiplier": 1, "win": 50}, {"line": 16, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 19, "symbol": 1, "count": 3, "multiplier": 2, "win": 40}], "win": 510}, {"wins": [{"line": 0, "symbol": 1, "count": 5, "multiplier": 1, "win": 50}, {"line": 6, "symbol": 1, "count": 4, "multiplier": 1, "win": 30}, {"line": 10, "symbol": 1, "count": 4, "multiplier": 2, "win": 60}, {"line": 12, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 17, "symbol": 1, "count": 4, "multiplier": 1, "win": 30}, {"line": 18, "symbol": 1, "count": 4, "multiplier": 1, "win": 30}], "win": 220}, {"wins": [{"line": 0, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 5, "symbol": 6, "count": 4, "multiplier": 2, "win": 300}, {"line": 9, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 11, "symbol": 6, "count": 4, "multiplier": 1, "win": 150}, {"line": 17, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 18, "symbol": 1, "count": 3, "multiplier": 1, "win": 20}, {"line": 19, "symbol": 1, "count": 5, "multiplier": 1, "win": 50}], "win": 580}], "win": 2640}, "baseWin": 0, "bonusWin": 2640, "win": 2640, "top": false, "capped": false}
+                gossip:
+                  summary: "A normal spin: Yvonne tells a group of three, the four know, and a line with one of them counts x4"
+                  value:
+                    round_id: e2a90d47-5c1b-4f68-93d2-7b86f0c4a135
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 40
+                    balance: 9999940
+                    script: {"mode": "base", "base": {"grid": [0, 1, 4, 4, 4, 0, 0, 6, 8, 5, 10, 4, 0, 5, 3, 6, 2, 3, 3, 6], "tells": [{"from": 10, "cells": [14, 17, 18]}], "wins": [{"line": 4, "symbol": 0, "count": 3, "multiplier": 4, "win": 40}], "win": 40, "phones": 0}, "trigger": null, "bonus": null, "last": null, "baseWin": 40, "bonusWin": 0, "win": 40, "allKnow": false, "capped": false}
+                gossip_bonus:
+                  summary: "A normal spin whose three telephones start Word Gets Around, which ends in It Gets Out"
+                  value:
+                    round_id: 5f7c3b1e-a084-4d29-8e6f-c913d5b2706a
+                    mode: base
+                    bet: 100
+                    cost: 100
+                    payout: 2360
+                    balance: 10002260
+                    script: {"mode": "base", "base": {"grid": [7, 1, 0, 10, 3, 4, 3, 0, 0, 3, 7, 11, 11, 6, 3, 5, 8, 8, 3, 11], "tells": [{"from": 3, "cells": [2]}], "wins": [{"line": 5, "symbol": 3, "count": 4, "multiplier": 2, "win": 80}], "win": 80, "phones": 3}, "trigger": null, "bonus": {"spins": 5, "start": [9, 12, 13], "spin": [{"grid": [0, 0, 1, 4, 5, 0, 6, 6, 1, 12, 5, 6, 12, 12, 4, 2, 5, 6, 4, 6], "tells": [], "wins": [{"line": 0, "symbol": 0, "count": 4, "multiplier": 4, "win": 120}], "win": 120, "phones": 0, "spread": [16], "knows": [9, 12, 13, 16], "left": 4, "total": 120}, {"grid": [4, 1, 0, 1, 0, 6, 7, 2, 1, 12, 3, 6, 12, 12, 6, 2, 12, 4, 7, 4], "tells": [], "wins": [], "win": 0, "phones": 0, "spread": [], "knows": [9, 12, 13, 16], "left": 3, "total": 120}, {"grid": [5, 2, 3, 5, 0, 3, 0, 4, 8, 12, 0, 7, 12, 12, 2, 1, 12, 2, 8, 0], "tells": [], "wins": [], "win": 0, "phones": 0, "spread": [], "knows": [9, 12, 13, 16], "left": 2, "total": 120}, {"grid": [0, 5, 6, 6, 7, 3, 3, 4, 8, 12, 7, 5, 12, 12, 6, 6, 12, 7, 5, 4], "tells": [], "wins": [], "win": 0, "phones": 0, "spread": [10], "knows": [9, 10, 12, 13, 16], "left": 1, "total": 120}, {"grid": [4, 4, 1, 6, 3, 8, 0, 4, 3, 12, 12, 5, 12, 12, 9, 9, 12, 7, 7, 7], "tells": [], "wins": [], "win": 0, "phones": 0, "spread": [], "knows": [9, 10, 12, 13, 16], "left": 0, "total": 120}], "win": 120}, "last": {"knows": [9, 10, 12, 13, 16], "joins": [5, 17, 14], "grid": [5, 0, 4, 2, 3, 12, 5, 3, 5, 12, 12, 3, 12, 12, 12, 4, 12, 12, 2, 6], "wins": [{"line": 0, "symbol": 0, "count": 5, "multiplier": 8, "win": 400}, {"line": 4, "symbol": 5, "count": 5, "multiplier": 8, "win": 1280}, {"line": 9, "symbol": 4, "count": 4, "multiplier": 8, "win": 480}], "win": 2160}, "baseWin": 80, "bonusWin": 2280, "win": 2360, "allKnow": false, "capped": false}
+                gossip_super:
+                  summary: "A super round: the landing it opens on, then Word Gets Around as five telephones start it"
+                  value:
+                    round_id: b81d6e90-24f7-4ca3-a5b9-0e7f3c68d142
+                    mode: super
+                    bet: 100
+                    cost: 27500
+                    payout: 16070
+                    balance: 9988570
+                    script: {"mode": "super", "base": null, "trigger": {"grid": [11, 1, 6, 1, 4, 0, 0, 11, 3, 11, 3, 4, 5, 2, 11, 1, 11, 1, 6, 3]}, "bonus": {"spins": 5, "start": [7, 8, 10, 12, 17, 18, 19], "spin": [{"grid": [1, 0, 4, 5, 1, 3, 4, 12, 12, 6, 12, 9, 12, 1, 3, 1, 7, 12, 12, 12], "tells": [], "wins": [{"line": 1, "symbol": 4, "count": 3, "multiplier": 1, "win": 20}, {"line": 2, "symbol": 1, "count": 4, "multiplier": 2, "win": 60}, {"line": 3, "symbol": 5, "count": 3, "multiplier": 1, "win": 30}, {"line": 7, "symbol": 4, "count": 3, "multiplier": 1, "win": 20}, {"line": 11, "symbol": 5, "count": 3, "multiplier": 2, "win": 60}], "win": 190, "phones": 0, "spread": [], "knows": [7, 8, 10, 12, 17, 18, 19], "left": 4, "total": 190}, {"grid": [0, 6, 3, 6, 0, 0, 0, 12, 12, 1, 12, 9, 12, 6, 10, 9, 2, 12, 12, 12], "tells": [{"from": 14, "cells": [13]}], "wins": [{"line": 2, "symbol": 0, "count": 4, "multiplier": 8, "win": 240}, {"line": 3, "symbol": 6, "count": 5, "multiplier": 9, "win": 1980}, {"line": 4, "symbol": 0, "count": 4, "multiplier": 8, "win": 240}, {"line": 7, "symbol": 3, "count": 5, "multiplier": 9, "win": 810}, {"line": 11, "symbol": 6, "count": 5, "multiplier": 9, "win": 1980}], "win": 5250, "phones": 0, "spread": [], "knows": [7, 8, 10, 12, 13, 14, 17, 18, 19], "left": 3, "total": 5440}, {"grid": [0, 4, 2, 1, 1, 4, 4, 12, 12, 3, 12, 8, 12, 12, 12, 4, 6, 12, 12, 12], "tells": [], "wins": [{"line": 11, "symbol": 1, "count": 5, "multiplier": 9, "win": 630}], "win": 630, "phones": 0, "spread": [], "knows": [7, 8, 10, 12, 13, 14, 17, 18, 19], "left": 2, "total": 6070}, {"grid": [5, 2, 6, 7, 4, 0, 5, 12, 12, 5, 12, 0, 12, 12, 12, 8, 2, 12, 12, 12], "tells": [], "wins": [{"line": 11, "symbol": 7, "count": 5, "multiplier": 9, "win": 2700}], "win": 2700, "phones": 0, "spread": [], "knows": [7, 8, 10, 12, 13, 14, 17, 18, 19], "left": 1, "total": 8770}, {"grid": [2, 6, 7, 3, 9, 6, 7, 12, 12, 7, 12, 3, 12, 12, 12, 4, 5, 12, 12, 12], "tells": [], "wins": [{"line": 1, "symbol": 7, "count": 5, "multiplier": 8, "win": 2400}, {"line": 2, "symbol": 2, "count": 4, "multiplier": 8, "win": 320}, {"line": 3, "symbol": 3, "count": 3, "multiplier": 1, "win": 10}, {"line": 6, "symbol": 6, "count": 5, "multiplier": 8, "win": 1760}, {"line": 11, "symbol": 3, "count": 5, "multiplier": 9, "win": 810}], "win": 5300, "phones": 0, "spread": [], "knows": [7, 8, 10, 12, 13, 14, 17, 18, 19], "left": 0, "total": 14070}], "win": 14070}, "last": {"knows": [7, 8, 10, 12, 13, 14, 17, 18, 19], "joins": [11], "grid": [0, 3, 4, 2, 5, 3, 3, 12, 12, 4, 12, 12, 12, 12, 12, 6, 7, 12, 12, 12], "wins": [{"line": 3, "symbol": 2, "count": 3, "multiplier": 10, "win": 100}, {"line": 7, "symbol": 4, "count": 3, "multiplier": 10, "win": 200}, {"line": 11, "symbol": 2, "count": 5, "multiplier": 10, "win": 800}, {"line": 12, "symbol": 3, "count": 5, "multiplier": 10, "win": 900}], "win": 2000}, "baseWin": 0, "bonusWin": 16070, "win": 16070, "allKnow": false, "capped": false}
+                gossip_last:
+                  summary: "It Gets Out alone, with the cells that know before it drawn"
+                  value:
+                    round_id: 3c96f5a2-d70e-4b18-bc41-86a2e9d7f053
+                    mode: last
+                    bet: 100
+                    cost: 50000
+                    payout: 4080
+                    balance: 9954080
+                    script: {"mode": "last", "base": null, "trigger": null, "bonus": null, "last": {"knows": [7, 8, 10, 11, 12, 13, 14, 15, 16, 18, 19], "joins": [17], "grid": [0, 2, 5, 3, 1, 6, 0, 12, 12, 1, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12], "wins": [{"line": 3, "symbol": 3, "count": 5, "multiplier": 12, "win": 1080}, {"line": 7, "symbol": 5, "count": 5, "multiplier": 12, "win": 1920}, {"line": 11, "symbol": 3, "count": 5, "multiplier": 12, "win": 1080}], "win": 4080}, "baseWin": 0, "bonusWin": 4080, "win": 4080, "allKnow": false, "capped": false}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '402': { $ref: '#/components/responses/InsufficientFunds' }
         '403': { $ref: '#/components/responses/RoundForbidden' }
@@ -6596,6 +6739,7 @@ components:
         press: { $ref: '#/components/schemas/PressRound' }
         block: { $ref: '#/components/schemas/BlockRound' }
         table: { $ref: '#/components/schemas/TableRound' }
+        gossip: { $ref: '#/components/schemas/GossipRound' }
         reward_id:
           $ref: '#/components/schemas/Id'
           description: Present only for a free round (see Free rounds), which has no bet transaction.
@@ -7167,6 +7311,23 @@ components:
           properties:
             spin: { type: integer, minimum: 0, multipleOf: 10, description: "What the normal spin won, the script's `baseWin`; 0 in `bonus`, `super` and `last`." }
             banquet: { type: integer, minimum: 0, multipleOf: 10, description: "What the Banquet won with its Last Orders (in `last`, Last Orders alone), the script's `bonusWin`; 0 when neither played." }
+    GossipRound:
+      type: object
+      description: Gossip rounds only; absent for other games.
+      required: [mode, bet, cost, win_x100]
+      properties:
+        mode: { $ref: '#/components/schemas/GossipMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited, the bet transaction's `amount`; 0 for a free round.
+        win_x100:
+          type: object
+          description: The win split, in hundredths of the play amount; the two add up to `script.win`. The payout is `floor(bet * (spin + bonus) / 100)`.
+          required: [spin, bonus]
+          properties:
+            spin: { type: integer, minimum: 0, multipleOf: 10, description: "What the normal spin won, the script's `baseWin`; 0 in `bonus`, `super` and `last`." }
+            bonus: { type: integer, minimum: 0, multipleOf: 10, description: "What Word Gets Around won with It Gets Out (in `last`, It Gets Out alone), the script's `bonusWin`; 0 when neither played." }
     HoldAndWinRound:
       type: object
       description: Hold-and-win rounds only; absent for other games.
@@ -7330,7 +7491,7 @@ components:
             reward's, and the reward is neither cancelled nor expired and has rounds left. Soonest `expires_at` first.
           items: { $ref: '#/components/schemas/OpenReward' }
         game:
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table and galton games only. The display model; `kind` tells the families apart.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table, gossip and galton games only. The display model; `kind` tells the families apart.
           oneOf:
             - $ref: '#/components/schemas/HoldAndWinGame'
             - $ref: '#/components/schemas/PayAnywhereGame'
@@ -7365,11 +7526,12 @@ components:
             - $ref: '#/components/schemas/PressGame'
             - $ref: '#/components/schemas/BlockGame'
             - $ref: '#/components/schemas/TableGame'
+            - $ref: '#/components/schemas/GossipGame'
             - $ref: '#/components/schemas/GaltonGame'
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block and table games only. The play amounts this session may use, smallest first: the
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table and gossip games only. The play amounts this session may use, smallest first: the
             operator's minimum stake for the currency, then every amount of 1, 2 or 5 times a power of ten minor units
             above it, up to the maximum stake, at most 16 amounts in all. A scratch game's are instead the prices of its
             list for the session's currency (`game.prices`) that are inside the stake limits.
@@ -7378,10 +7540,10 @@ components:
           items: { $ref: '#/components/schemas/PositiveAmount' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block and table games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, ignition, starfall, wall, hotlane, silver or gold round in this game and currency when it is in `bets`, otherwise the smallest.
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table and gossip games only. The opening play amount, one of `bets`; the play amount of the player's last base, ante, ignition, starfall, wall, hotlane, silver or gold round in this game and currency when it is in `bets`, otherwise the smallest.
         stake_limits:
           type: object
-          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
+          description: Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table, gossip and galton games only. The operator's stake limits for the currency, in minor units. They apply to what a round debits (its `cost`; a galton round's `bet`).
           required: [min, max]
           properties:
             min: { $ref: '#/components/schemas/PositiveAmount' }
@@ -7406,10 +7568,10 @@ components:
         request_id: { type: string, description: 'Idempotency key, unique per game session.' }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block or table round, which debits its `cost`; a scratch round's is a price on the game's list.
+          description: The stake of a weighted round and of a galton round (any positive amount within the stake limits); the play amount of a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table or gossip round, which debits its `cost`; a scratch round's is a price on the game's list.
         mode:
           $ref: '#/components/schemas/RoundModeRequest'
-          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block and table games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block and table games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers, folds and tower games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds, ice, lift and bag games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only; `silver` and `gold` for scratch games only; `loud` and `heavy` for rings games only; `express`, `overtime` and `lastlap` for lane games only; `wide` and `chase` for herd games only; `ignition`, `run` and `mach` for needle games only; `megawatt` for lift games only; `magnum` for tower games only; `smash`, `championship` and `golden` for rally games only; `super` for bag, threads, press, block and table games only; `headstart` and `giant` for roll games only; `chance`, `boil` and `hip` for shove games only; `roar` and `tall` for jump games only; `bumpers` and `pro` for bounce games only; `gate` and `keep` for raid games only; `early` and `double` for lens games only; `spin` for press, block and table games only; `call` for press games only; `last` for block and table games only.
+          description: Optional, default `base`; a galton game takes `base` or none. `buy` for hold-and-win and pay-anywhere games; `ante` for pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table and gossip games; `bonus` for canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table and gossip games; `torrent`, `canal` and `flood` for canals games only; `rare` for offers games only; `grand` for offers, folds and tower games; `starfall`, `bright` and `totality` for starbind games only; `charged` and `singularity` for folds games only; `deep` for folds, ice, lift and bag games; `wall`, `storm`, `balcony` and `lastflight` for climb games only; `counter` and `brink` for lean games only; `rich` and `loaded` for merge games only; `war` and `prime` for auction games only; `sun` for court games only; `thin` and `claws` for ice games only; `fuses` and `half` for rivals games only; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` for frames games only; `silver` and `gold` for scratch games only; `loud` and `heavy` for rings games only; `express`, `overtime` and `lastlap` for lane games only; `wide` and `chase` for herd games only; `ignition`, `run` and `mach` for needle games only; `megawatt` for lift games only; `magnum` for tower games only; `smash`, `championship` and `golden` for rally games only; `super` for bag, threads, press, block, table and gossip games only; `headstart` and `giant` for roll games only; `chance`, `boil` and `hip` for shove games only; `roar` and `tall` for jump games only; `bumpers` and `pro` for bounce games only; `gate` and `keep` for raid games only; `early` and `double` for lens games only; `spin` for press, block, table and gossip games only; `call` for press games only; `last` for block, table and gossip games only.
         force_outcome:
           type: integer
           minimum: 0
@@ -7432,7 +7594,7 @@ components:
           $ref: '#/components/schemas/GaltonRisk'
           description: Galton games only, required for them.
     GameRoundResponse:
-      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames`, `scratch`, `rings`, `lane`, `herd`, `needle`, `lift`, `tower`, `rally`, `bag`, `roll`, `shove`, `jump`, `bounce`, `raid`, `threads`, `lens`, `press`, `block`, `table` or `galton`). Their required fields and scripts differ, so a response matches only its own."
+      description: "The session's game says which one: a weighted game's, or the one for `/game/open`'s `game.kind` (`hold_and_win`, `pay_anywhere`, `canals`, `offers`, `starbind`, `folds`, `climb`, `lean`, `merge`, `auction`, `court`, `ice`, `rivals`, `frames`, `scratch`, `rings`, `lane`, `herd`, `needle`, `lift`, `tower`, `rally`, `bag`, `roll`, `shove`, `jump`, `bounce`, `raid`, `threads`, `lens`, `press`, `block`, `table`, `gossip` or `galton`). Their required fields and scripts differ, so a response matches only its own."
       anyOf:
         - $ref: '#/components/schemas/WeightedRoundResponse'
         - $ref: '#/components/schemas/HoldAndWinRoundResponse'
@@ -7468,6 +7630,7 @@ components:
         - $ref: '#/components/schemas/PressRoundResponse'
         - $ref: '#/components/schemas/BlockRoundResponse'
         - $ref: '#/components/schemas/TableRoundResponse'
+        - $ref: '#/components/schemas/GossipRoundResponse'
         - $ref: '#/components/schemas/GaltonRoundResponse'
     WeightedRoundResponse:
       type: object
@@ -8016,6 +8179,22 @@ components:
         balance: { $ref: '#/components/schemas/Amount' }
         script: { $ref: '#/components/schemas/TableScript' }
         reward: { $ref: '#/components/schemas/RoundReward' }
+    GossipRoundResponse:
+      type: object
+      required: [round_id, mode, bet, cost, payout, balance, script]
+      properties:
+        round_id: { type: string, description: 'For a fun round, an id for the client only: it is never recorded.' }
+        mode: { $ref: '#/components/schemas/GossipMode' }
+        bet: { $ref: '#/components/schemas/PositiveAmount' }
+        cost:
+          $ref: '#/components/schemas/Amount'
+          description: The amount debited by the wallet bet; 0 for a free round.
+        payout:
+          $ref: '#/components/schemas/Amount'
+          description: The amount credited by the wallet win, `floor(bet * script.win / 100)`.
+        balance: { $ref: '#/components/schemas/Amount' }
+        script: { $ref: '#/components/schemas/GossipScript' }
+        reward: { $ref: '#/components/schemas/RoundReward' }
     GaltonRoundResponse:
       type: object
       required: [round_id, bet, payout, balance, script]
@@ -8053,7 +8232,7 @@ components:
     RoundMode:
       type: string
       enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum, smash, championship, golden, super, headstart, giant, chance, boil, hip, roar, tall, bumpers, pro, gate, keep, early, double, spin, call, last]
-      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block and table games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block and table games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers, folds and tower games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds, ice, lift and bag games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games; `silver` and `gold` in scratch games; `loud` and `heavy` in rings games; `express`, `overtime` and `lastlap` in lane games; `wide` and `chase` in herd games; `ignition`, `run` and `mach` in needle games; `megawatt` in lift games; `magnum` in tower games; `smash`, `championship` and `golden` in rally games; `super` in bag, threads, press, block and table games; `headstart` and `giant` in roll games; `chance`, `boil` and `hip` in shove games; `roar` and `tall` in jump games; `bumpers` and `pro` in bounce games; `gate` and `keep` in raid games; `early` and `double` in lens games; `spin` in press, block and table games; `call` in press games; `last` in block and table games (see Games).'
+      description: '`base` in every game; `buy` in hold-and-win and pay-anywhere games; `ante` in pay-anywhere, canals, offers, climb, lean, merge, auction, court, ice, rivals, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table and gossip games; `bonus` in canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, rings, lane, herd, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table and gossip games; `torrent`, `canal` and `flood` in canals games; `rare` in offers games; `grand` in offers, folds and tower games; `starfall`, `bright` and `totality` in starbind games; `charged` and `singularity` in folds games; `deep` in folds, ice, lift and bag games; `wall`, `storm`, `balcony` and `lastflight` in climb games; `counter` and `brink` in lean games; `rich` and `loaded` in merge games; `war` and `prime` in auction games; `sun` in court games; `thin` and `claws` in ice games; `fuses` and `half` in rivals games; `hotlane`, `strikeroll`, `prolane`, `turkey` and `frontfour` in frames games; `silver` and `gold` in scratch games; `loud` and `heavy` in rings games; `express`, `overtime` and `lastlap` in lane games; `wide` and `chase` in herd games; `ignition`, `run` and `mach` in needle games; `megawatt` in lift games; `magnum` in tower games; `smash`, `championship` and `golden` in rally games; `super` in bag, threads, press, block, table and gossip games; `headstart` and `giant` in roll games; `chance`, `boil` and `hip` in shove games; `roar` and `tall` in jump games; `bumpers` and `pro` in bounce games; `gate` and `keep` in raid games; `early` and `double` in lens games; `spin` in press, block, table and gossip games; `call` in press games; `last` in block, table and gossip games (see Games).'
     RoundModeRequest:
       type: string
       enum: [base, ante, buy, bonus, torrent, canal, flood, rare, grand, starfall, bright, totality, charged, deep, singularity, wall, storm, balcony, lastflight, counter, brink, rich, loaded, war, prime, sun, thin, claws, fuses, half, hotlane, strikeroll, prolane, turkey, frontfour, silver, gold, loud, heavy, express, overtime, lastlap, wide, chase, ignition, run, mach, megawatt, magnum, smash, championship, golden, super, headstart, giant, chance, boil, hip, roar, tall, bumpers, pro, gate, keep, early, double, spin, call, last, polish, rose]
@@ -8756,7 +8935,7 @@ components:
         bets:
           type: array
           description: |
-            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block and table games only. The play amounts a session in this currency offers, as
+            Hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table and gossip games only. The play amounts a session in this currency offers, as
             `/game/open`'s `bets`; for a scratch game, the prices of its list for this currency inside the stake limits. A
             reward's `bet` for this game must be one of them.
           minItems: 1
@@ -8783,7 +8962,7 @@ components:
         rounds: { type: integer, minimum: 1, maximum: 1000, description: The number of free rounds. }
         bet:
           $ref: '#/components/schemas/PositiveAmount'
-          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block or table round's play amount.
+          description: The bet of each free round in minor units, a valid stake for every game (see Free rounds); a hold-and-win, pay-anywhere, canals, offers, starbind, folds, climb, lean, merge, auction, court, ice, rivals, frames, scratch, rings, lane, herd, needle, lift, tower, rally, bag, roll, shove, jump, bounce, raid, threads, lens, press, block, table or gossip round's play amount.
         expires_at:
           type: string
           format: date-time
@@ -15046,6 +15225,212 @@ components:
       type: string
       enum: [base, ante, spin, bonus, super, last]
       description: 'A block round''s mode, one of `RoundMode`: `base` a normal spin, `ante` a normal spin drawn by its own weights, `spin` a normal spin with at least two speakers for two different party lines, `bonus` and `super` the House Party at once, as three and as five doorbells start it, `last` the Last Song alone.'
+    GossipGame:
+      type: object
+      description: |
+        Gossip only. What the client draws and explains, without the engine: the symbols, the lines and what they pay, how
+        the bonus opens, the cap and the prices. Amounts (`pays`, `cap`, `costs`) are in hundredths of the play amount. It
+        holds no symbol weights and no odds of the rumour spreading; the game's RTP is on its game sheets. The board is 5
+        columns by 4 rows; a cell is `column * 4 + row`, row 0 at the top (see Games).
+      required: [kind, id, version, symbols, pays, lines, costs, bonus, cap]
+      properties:
+        kind: { type: string, const: gossip }
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: "The game's version; rounds record it." }
+        symbols:
+          type: array
+          description: "By symbol id, a symbol's place in the list: 0 to 8 pay, 9 is wild, 10 Yvonne, 11 the telephone."
+          minItems: 12
+          maxItems: 12
+          items:
+            type: object
+            required: [key, name]
+            properties:
+              key: { type: string }
+              name: { type: string }
+        pays:
+          type: array
+          description: 'Per paying symbol (ids 0 to 8), what a line of 3, 4 and 5 alike pays before its multiplier.'
+          minItems: 9
+          maxItems: 9
+          items: { type: array, minItems: 3, maxItems: 3, items: { type: integer, minimum: 10, multipleOf: 10 } }
+        lines:
+          type: array
+          description: 'Per line, its row on each column, from column 1.'
+          minItems: 14
+          maxItems: 14
+          items: { type: array, minItems: 5, maxItems: 5, items: { type: integer, minimum: 0, maximum: 3 } }
+        costs:
+          type: object
+          description: 'What each mode but `base` (100) costs. A mode is offered only at play amounts where `bet * cost` is a multiple of 100 (see Games).'
+          required: [ante, spin, bonus, super, last]
+          properties:
+            ante: { type: integer, minimum: 1, maximum: 50000 }
+            spin: { type: integer, minimum: 1, maximum: 50000 }
+            bonus: { type: integer, minimum: 1, maximum: 50000 }
+            super: { type: integer, minimum: 1, maximum: 50000 }
+            last: { type: integer, minimum: 1, maximum: 50000 }
+        bonus:
+          type: object
+          description: How Word Gets Around opens.
+          required: [spins, start, maxSpins]
+          properties:
+            spins: { type: integer, minimum: 1, maximum: 30, description: 'The spins it starts with; every telephone that lands in it adds one.' }
+            start:
+              type: object
+              description: 'The cells that know at its start, by the telephones that started it. `bonus` starts as `3`, `super` as `5`.'
+              required: ['3', '4', '5']
+              properties:
+                '3': { type: integer, minimum: 1, maximum: 19 }
+                '4': { type: integer, minimum: 1, maximum: 19 }
+                '5': { type: integer, minimum: 1, maximum: 19 }
+            maxSpins: { type: integer, minimum: 1, description: 'The most spins it plays, those its telephones added counted in, It Gets Out not.' }
+        cap: { type: integer, minimum: 10, multipleOf: 10, description: "What all twenty cells knowing brings, the top prize, and the limit on a round's total win, normal spin, Word Gets Around and It Gets Out together." }
+    GossipScript:
+      type: object
+      description: |
+        One round, decided in full by the server; the client replays it as it is. Amounts are in hundredths of the play
+        amount. Cells are `column * 4 + row` on the board of 5 columns by 4 rows, row 0 at the top. A `base`, `ante` or
+        `spin` round has a normal spin, and Word Gets Around when three or more telephones came in it and the round has not
+        reached `cap`; `bonus` and `super` are Word Gets Around alone, and carry the `trigger` landing it opens on; `last`
+        is It Gets Out alone. `baseWin + bonusWin` is `win`.
+      required: [mode, base, trigger, bonus, last, baseWin, bonusWin, win, allKnow, capped]
+      properties:
+        mode: { $ref: '#/components/schemas/GossipMode' }
+        base:
+          description: 'The normal spin; `null` in `bonus`, `super` and `last`.'
+          oneOf:
+            - $ref: '#/components/schemas/GossipSpin'
+            - { type: 'null' }
+        trigger:
+          description: 'The landing a bought bonus opens on; `null` in every mode but `bonus` and `super`.'
+          oneOf:
+            - $ref: '#/components/schemas/GossipTrigger'
+            - { type: 'null' }
+        bonus:
+          description: 'Word Gets Around; `null` when it did not play.'
+          oneOf:
+            - $ref: '#/components/schemas/GossipBonus'
+            - { type: 'null' }
+        last:
+          description: 'It Gets Out; `null` when it did not play: no Word Gets Around, or `cap` or the twentieth cell ended it. In `last` there is an It Gets Out and `bonus` is `null`.'
+          oneOf:
+            - $ref: '#/components/schemas/GossipLast'
+            - { type: 'null' }
+        baseWin: { type: integer, minimum: 0, multipleOf: 10, description: 'What the normal spin won, held to `cap`; 0 in `bonus`, `super` and `last`.' }
+        bonusWin: { type: integer, minimum: 0, multipleOf: 10, description: 'What Word Gets Around and It Gets Out won together; 0 when neither played.' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: '`baseWin + bonusWin`, at most `cap`.' }
+        allKnow: { type: boolean, description: 'All twenty cells came to know in Word Gets Around or It Gets Out: `win` is `cap`. Always false for a normal spin alone, whose lines pay as usual even with all twenty.' }
+        capped: { type: boolean, description: 'The round won `cap` by its pays, with `allKnow` false.' }
+    GossipGrid:
+      type: array
+      description: 'The symbol ids of a landing, by cell, before anyone told; 12 a cell that knew already and drew no symbol, only in the bonus and its last spin.'
+      minItems: 20
+      maxItems: 20
+      items: { type: integer, minimum: 0, maximum: 12 }
+    GossipCells:
+      type: array
+      description: 'Cells, each once.'
+      maxItems: 20
+      uniqueItems: true
+      items: { type: integer, minimum: 0, maximum: 19 }
+    GossipWins:
+      type: array
+      description: 'The lines that won, in line order.'
+      maxItems: 14
+      items:
+        type: object
+        required: [line, symbol, count, multiplier, win]
+        properties:
+          line: { type: integer, minimum: 0, maximum: 13, description: "The line's place in `lines`." }
+          symbol: { type: integer, minimum: 0, maximum: 8, description: 'The symbol it was read as.' }
+          count: { type: integer, minimum: 3, maximum: 5, description: 'The columns of its run, from column 1.' }
+          multiplier: { type: integer, minimum: 1, maximum: 20, description: 'The sizes of the different rumours in its run added up; 1 without any.' }
+          win: { type: integer, minimum: 10, multipleOf: 10, description: "The symbol's pay for `count`, times `multiplier`." }
+    GossipTrigger:
+      type: object
+      description: The landing a bought bonus opens on. It pays nothing.
+      required: [grid]
+      properties:
+        grid:
+          $ref: '#/components/schemas/GossipGrid'
+          description: 'Exactly three telephones (11) in `bonus` and five in `super`, no Yvonne (10) and no winning line.'
+    GossipSpin:
+      type: object
+      description: One landing, what was told and what it won.
+      required: [grid, tells, wins, win, phones]
+      properties:
+        grid: { $ref: '#/components/schemas/GossipGrid' }
+        tells:
+          type: array
+          description: 'One for each Yvonne on `grid`, in the order of their cells.'
+          maxItems: 5
+          items:
+            type: object
+            required: [from, cells]
+            properties:
+              from: { type: integer, minimum: 0, maximum: 19, description: 'Her cell; it knows too.' }
+              cells:
+                $ref: '#/components/schemas/GossipCells'
+                description: 'The group she tells, in cell order; empty without a paying symbol beside her. Two Yvonnes may tell the same one.'
+        wins:
+          $ref: '#/components/schemas/GossipWins'
+          description: 'The lines that won, in line order; empty on the bonus spin on which the twentieth cell came to know.'
+        win: { type: integer, minimum: 0, multipleOf: 10, description: 'The lines added together, held to what was left under `cap`; all that was left when all twenty came to know in the bonus.' }
+        phones: { type: integer, minimum: 0, maximum: 5, description: 'The telephones on `grid`.' }
+    GossipBonus:
+      type: object
+      description: 'Word Gets Around, spin by spin: `spins`, and one more for every telephone that lands in it, up to 30 in all.'
+      required: [spins, start, spin, win]
+      properties:
+        spins: { type: integer, minimum: 1, maximum: 30, description: 'The spins it starts with, `bonus.spins`.' }
+        start:
+          $ref: '#/components/schemas/GossipCells'
+          description: 'The cells that know at its start, in cell order, as many as `bonus.start` has for its telephones.'
+        spin:
+          type: array
+          description: 'The spins played, in order. `cap` and the twentieth cell end Word Gets Around with spins left.'
+          minItems: 1
+          maxItems: 30
+          items: { $ref: '#/components/schemas/GossipBonusSpin' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: "What the spins won, before It Gets Out: the last one's `total`." }
+    GossipBonusSpin:
+      description: One spin of Word Gets Around; its figures stand after it.
+      allOf:
+        - $ref: '#/components/schemas/GossipSpin'
+        - type: object
+          required: [spread, knows, left, total]
+          properties:
+            spread:
+              $ref: '#/components/schemas/GossipCells'
+              description: 'The cells the rumour spread to after the Yvonnes told, in the order drawn, each beside one that knew.'
+            knows:
+              $ref: '#/components/schemas/GossipCells'
+              description: 'All that know, in cell order, those told and spread to on this spin counted in.'
+            left: { type: integer, minimum: 0, maximum: 30, description: 'The spins still to play, those its telephones added counted in; a telephone past 30 spins in all adds none.' }
+            total: { type: integer, minimum: 0, multipleOf: 10, description: "The spins' wins so far." }
+    GossipLast:
+      type: object
+      description: It Gets Out.
+      required: [knows, joins, grid, wins, win]
+      properties:
+        knows:
+          $ref: '#/components/schemas/GossipCells'
+          description: 'The cells that know before the joins, in cell order; drawn in `last`.'
+        joins:
+          $ref: '#/components/schemas/GossipCells'
+          description: 'The cells that come to know now, at least one, in the order drawn, each beside one that knew.'
+        grid:
+          description: 'The landing, without Yvonnes and telephones; `null` when the joins made all twenty know.'
+          oneOf:
+            - $ref: '#/components/schemas/GossipGrid'
+            - { type: 'null' }
+        wins: { $ref: '#/components/schemas/GossipWins' }
+        win: { type: integer, minimum: 0, multipleOf: 10, description: 'The lines added together, held to what was left under `cap`; all that was left when the joins made all twenty know.' }
+    GossipMode:
+      type: string
+      enum: [base, ante, spin, bonus, super, last]
+      description: 'A gossip round''s mode, one of `RoundMode`: `base` a normal spin, `ante` a normal spin drawn by its own weights, `spin` a normal spin with a rumour of at least three cells, `bonus` and `super` Word Gets Around at once, as three and as five telephones start it, `last` It Gets Out alone.'
 
     TableGame:
       type: object
