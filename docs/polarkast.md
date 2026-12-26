@@ -5,9 +5,9 @@ Implements: [openapi.yaml](openapi.yaml), sections Games and Fun mode. `game_id`
 ## The game
 A 6 by 6 slot that wins in clusters: four or more of one symbol joined side to side pay, clear, and new symbols drop in, as long as something wins.
 
-A lens of ice stands on the rim of the board, which has 24 places, six on each side. It lights the row or column it stands at, the first at x2. After every winning step it rolls one place on, clockwise, and lights the next line, one number higher. A lit line keeps its number until the lens lights it again from the other side. A cell is worth its row's number times its column's, and a cluster wins its pay times its best cell. The Paw is wild for every paying symbol, and rolls the lens one more place when it lands, win or no win.
+A lens of ice stands on the rim of the board, which has 24 places, six on each side. It lights the row or column it stands at, the first at x2. In a normal spin it rolls one place on after every winning step, clockwise, and lights the next line, one number higher. A lit line keeps its number until the lens lights it again from the other side. A cell is worth its row's number times its column's, and a cluster wins its pay times its best cell. The Paw is wild for every paying symbol, and rolls the lens one more place when it lands, win or no win.
 
-Three or more Suns in one spin start the bonus, the Long Day: its own number of spins, without Suns, in which the light stays on from spin to spin. All 24 places lit in it is Midnight Sun, the top prize: the round wins the game's `cap` and ends there. One round never wins more than `cap` in total. The light of a normal spin is not carried into the Long Day.
+Three or more Suns in one spin start the bonus, the Long Day: its own number of spins, without Suns, in which the light stays on from spin to spin. There the lens waits until a spin is over, then rolls one place if the spin won, however many steps it took, and one more for every Paw that landed in it. Each time it comes round a corner of the board, at the 7th, 13th and 19th place, the Long Day gets 3 more spins (spec: `LensDayStart.corner`), on its last spin too. All 24 places lit in it is Midnight Sun, the top prize: the round wins the game's `cap` and ends with that spin. One round never wins more than `cap` in total. The light of a normal spin is not carried into the Long Day.
 
 The player picks one of five modes:
 
@@ -17,7 +17,7 @@ The player picks one of five modes:
 | `ante` | Extra coffee | The same at a higher price, with its own draws. |
 | `bonus` | The Long Day | The Long Day at once. |
 | `early` | Early shift | The Long Day at once, with fewer spins and more places already lit. |
-| `double` | Double shift | The same, with the fewest spins and the most places already lit. |
+| `double` | Double shift | The same, with the most places already lit. |
 
 The spins and the lit places of each start are in the display model (spec: `LensGame.day`). A bought round opens on a trigger board, which pays nothing. `GET /v1/games` has each mode's price (`cost_x100`) and RTP (`rtp`) ([catalog.md](catalog.md)).
 
